@@ -4,14 +4,14 @@ import * as r from "./regras.js";
 import { ler, gravar, embaralhar, confere } from "./guardar.js";
 import { montarBackup } from "./backup.js";
 import * as telas from "./telas.js";
-import { mudar } from "./operacoes.js";
+import { mudar, copiarOrcamento } from "./operacoes.js";
 import * as investir from "./contratos_telas.js";
 import * as ano from "./anual_telas.js";
 import { previsao, patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "7.8";
+const VERSAO = "8.1";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -225,16 +225,20 @@ function rosca(titulo, itens, vazio) {
   if (!total) return `<div class="folha"><b>${titulo}</b><p class="leve">${vazio}</p></div>`;
   const partes = grupos.length > 5 ? [...grupos.slice(0, 4), ["Outros", grupos.slice(4).reduce((s, g) => s + g[1], 0)]] : grupos;
   let antes = 0;
+  const dentro = g => g[1] / total >= 0.06;   // fatia menor que isso não comporta o número
+  const numeros = [];
   const arcos = partes.map((g, i) => {
     const p = g[1] / total * 100;
     const arco = `<circle cx="21" cy="21" r="15.9" stroke="${CORES[i]}" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${-antes}"/>`;
+    const meio = (antes + p / 2) / 100 * 2 * Math.PI - Math.PI / 2;
+    if (dentro(g)) numeros.push(`<text class="fatia" x="${(21 + 15.9 * Math.cos(meio)).toFixed(2)}" y="${(22 + 15.9 * Math.sin(meio)).toFixed(2)}" text-anchor="middle">${Math.round(p)}%</text>`);
     antes += p;
     return arco;
   }).join("");
   return `<div class="folha"><b>${titulo}</b><div class="rosca">
-    <svg viewBox="0 0 42 42" role="img" aria-label="Total ${dinheiro(total)}"><g fill="none" stroke-width="6" transform="rotate(-90 21 21)">${arcos}</g>
+    <svg viewBox="0 0 42 42" role="img" aria-label="Total ${dinheiro(total)}"><g fill="none" stroke-width="9.6" transform="rotate(-90 21 21)">${arcos}</g>${numeros.join("")}
     <text x="21" y="22.8" text-anchor="middle">${dinheiro(total)}</text></svg>
-    <ul>${partes.map((g, i) => `<li><i style="background:${CORES[i]}"></i><span>${seguro(g[0] || "Sem grupo")}</span>${Math.round(g[1] / total * 100)}%</li>`).join("")}</ul></div></div>`;
+    <ul>${partes.map((g, i) => `<li><i style="background:${CORES[i]}"></i><span>${seguro(g[0] || "Sem grupo")}</span>${dentro(g) ? "" : `${Math.round(g[1] / total * 100)}%`}</li>`).join("")}</ul></div></div>`;
 }
 
 function entradasESaidas(entradas, saidas) {
@@ -299,7 +303,7 @@ function inicio() {
   const passado = mes < r.mesDe(hoje()), quarto = passado ? r.centavos(s.entradas - s.saidas) : s.previsto;
   return `${telas.topoDoMes(nomeDoMes(mes))}
     <main class="fixa">
-      <section class="quadro saldos"><div><b>${dinheiro(inicial)}</b>Inicial</div>
+      <section class="quadro saldos${passado ? " fechado" : ""}"><div><b>${dinheiro(inicial)}</b>Inicial</div>
         <div class="atual" id="ver-extrato" role="button"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${quarto < 0 ? "sai" : ""}">${dinheiro(quarto)}</b>${passado ? "Resultado do mês" : quarto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
       <section class="quadro dois"><div id="ver-receber" role="button">↙ A receber<b class="entra">${dinheiro(s.receber)}</b></div><div id="ver-pagar" role="button">↗ A pagar<b class="sai">${dinheiro(s.pagar)}</b></div></section>
       ${quadroDeAvisos()}
@@ -463,9 +467,19 @@ investir.ligar(contexto);
 ano.ligar(contexto);
 const TELAS = { ...telas, ...investir, ...ano, avisos: telas.telaDeAvisos };
 
+// o orçamento do cartão passa para o mês novo uma vez só: o que for excluído depois não volta
+async function trazerOrcamento() {
+  const atual = r.mesDe(hoje());
+  if ((await ler("orcamentoCopiado") || "") >= atual) return;
+  const [novos] = mudar(dados, t => copiarOrcamento(t, atual), hoje());
+  if (JSON.stringify(novos) !== JSON.stringify(dados)) { await gravar("dados", novos); dados = novos; }
+  await gravar("orcamentoCopiado", atual);
+}
+
 // parcelas de contrato e dízimo que entram sozinhos, como o computador faz ao abrir
 async function atualizar() {
   try {
+    await trazerOrcamento();
     const [novos] = mudar(dados, () => {}, hoje());
     if (JSON.stringify(novos) === JSON.stringify(dados)) return;
     await gravar("dados", novos);

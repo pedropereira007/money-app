@@ -1,5 +1,5 @@
 :root { --fundo:#F4F2EE; --quadro:#fff; --texto:#14231F; --leve:#6B766F; --verde:#0E4F45; --botao:#0E6B5C; --entra:#0E6B5C; --sai:#A32D2D; --traco:#dde3df; }
-:root[data-tema="escuro"] { --fundo:#0F1216; --quadro:#171C21; --texto:#F2F4F5; --leve:#9aa4aa; --botao:#14665A; --entra:#5FD6B4; --sai:#F09595; --traco:#2a323a; }
+:root[data-tema="escuro"] { --fundo:#0F1216; --quadro:#171C21; --texto:#F2F4F5; --leve:#9aa4aa; --botao:#14665A; --entra:#5FD6B4; --sai:#F4514C; --traco:#2a323a; }
 * { box-sizing:border-box; margin:0; padding:0; }
 body { background:var(--fundo); color:var(--texto); font:15px -apple-system, "Segoe UI", sans-serif; -webkit-tap-highlight-color:transparent; }
 button, input, label.principal { font:inherit; color:inherit; }
@@ -15,8 +15,18 @@ b { font-weight:600; }
 .topo button, .topo span { width:44px; height:36px; color:#fff; font-size:26px; }
 main { margin-top:-36px; padding:0 12px calc(96px + env(safe-area-inset-bottom)); max-width:520px; margin-inline:auto; }
 .quadro { background:var(--quadro); border-radius:18px; padding:13px 14px; margin-bottom:10px; }
-.saldos { display:flex; justify-content:space-between; text-align:center; font-size:12px; color:var(--leve); align-items:end; }
-.saldos b { display:block; color:var(--texto); font-size:14px; }
+.saldos { display:grid; grid-template-columns:repeat(3, 1fr); text-align:center; font-size:12px; color:var(--leve); }
+.saldos div { position:relative; padding-top:26px; min-width:0; }
+/* linha que liga os três saldos: bolinha em cada um, tracejada no que ainda vai acontecer */
+.saldos div::after { content:""; position:absolute; top:9px; left:50%; width:100%; border-top:2px solid var(--botao); }
+.saldos div:nth-child(2)::after { border-top-style:dashed; }
+.saldos div:last-child::after { content:none; }
+.saldos div::before { content:""; position:absolute; z-index:1; top:4px; left:calc(50% - 6px); width:12px; height:12px; box-sizing:border-box; border-radius:50%; background:var(--botao); }
+.saldos .atual::before { top:2px; left:calc(50% - 8px); width:16px; height:16px; box-shadow:0 0 0 5px #0e6b5c33; }
+.saldos div:last-child::before { background:var(--quadro); border:2px solid var(--botao); }
+.saldos.fechado div:nth-child(2)::after { border-top-style:solid; }
+.saldos.fechado div:last-child::before { background:var(--botao); }
+.saldos b { display:block; color:var(--texto); font-size:14px; line-height:28px; }
 .saldos b.sai { color:var(--sai); }
 .saldos .atual b { font-size:23px; color:var(--entra); }
 .dois { display:flex; font-size:12px; color:var(--leve); }
@@ -28,7 +38,7 @@ main { margin-top:-36px; padding:0 12px calc(96px + env(safe-area-inset-bottom))
 .linha span:last-child { white-space:nowrap; }
 .carrossel { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; }
 .carrossel::-webkit-scrollbar { display:none; }
-.folha { flex:0 0 100%; min-width:0; scroll-snap-align:start; scroll-snap-stop:always; }
+.folha { flex:0 0 100%; box-sizing:border-box; padding:0 2px; min-width:0; scroll-snap-align:start; scroll-snap-stop:always; }
 .pontos { display:flex; justify-content:center; gap:6px; margin-top:8px; }
 .pontos i { width:6px; height:6px; border-radius:3px; background:var(--traco); }
 .pontos i.este { background:var(--botao); width:16px; }
@@ -36,8 +46,9 @@ progress { display:block; width:100%; height:10px; appearance:none; border:0; bo
 progress::-webkit-progress-bar { background:var(--traco); }
 progress::-webkit-progress-value { background:currentColor; }
 .rosca { display:flex; gap:12px; align-items:center; margin-top:8px; }
-.rosca svg { width:118px; height:118px; flex:none; stroke-linecap:butt; }
-.rosca text { font-size:4.2px; fill:var(--texto); stroke:none; }
+.rosca svg { width:150px; height:150px; flex:none; stroke-linecap:butt; }
+.rosca text { font-size:4px; font-weight:600; fill:var(--texto); stroke:none; }
+.rosca text.fatia { font-size:3px; fill:#fff; }
 .rosca ul { list-style:none; flex:1; min-width:0; font-size:12px; }
 .rosca li { display:flex; align-items:center; gap:6px; padding:2px 0; }
 .rosca li span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -316,9 +327,12 @@ main.somando { padding-bottom:110px; }
 
 /* visão anual: gráficos e linhas que abrem */
 .evolucao circle { fill:var(--sai); }
-.barras { display:block; width:100%; height:auto; stroke:none; }
-.barras rect.e { fill:var(--entra); } .barras rect.s { fill:var(--sai); }
-.barras text { font-size:10px; fill:var(--leve); text-anchor:middle; }
+.rolagem { overflow-x:auto; scrollbar-width:none; }
+.rolagem::-webkit-scrollbar { display:none; }
+.barras { display:block; width:200%; height:auto; stroke:none; }
+.barras rect.e, .barras text.e { fill:var(--entra); } .barras rect.s, .barras text.s { fill:var(--sai); }
+.barras text { font-size:11px; font-weight:600; text-anchor:middle; }
+.barras text.mes { font-weight:400; fill:var(--leve); }
 .detalhes { padding:0 0 6px 14px; font-size:13px; color:var(--leve); border-bottom:1px solid var(--traco); }
 .detalhes .linha { padding:3px 0; }
 .detalhes .sai { color:var(--sai); }

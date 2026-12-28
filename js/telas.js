@@ -330,11 +330,18 @@ function quadroDoOrcamento(linhas) {
 
 function orcar(mes, categoria) {
   const atual = r.orcamento(app.dados, mes).find(l => l.categoria === categoria)?.orcado || 0;
+  // num mês que ainda não tem orçamento, o anterior vem inteiro antes da primeira mudança
+  const completar = t => { if (mes >= r.mesDe(app.hoje())) o.copiarOrcamento(t, mes); };
   const fundo = folha(`<b>${app.seguro(categoria)}</b><div class="campo"><label for="orcado">Orçado no mês</label>
     <input id="orcado" type="text" inputmode="decimal" autocomplete="off" value="${numero(atual)}"></div>
-    <p class="leve" id="erro">Vazio ou zero tira o orçado.</p><button class="principal" id="gravar">Guardar</button>`);
+    <p class="leve" id="erro">Vazio ou zero tira o orçado.</p><button class="principal" id="gravar">Guardar</button>
+    ${atual ? '<button class="ligacao contorno sai" id="tirar">Excluir deste mês</button>' : ""}`);
+  fundo.querySelector("#tirar")?.addEventListener("click", async () => {
+    try { await app.excluir(t => o.definirOrcado(t, mes, categoria, "")); fundo.remove(); app.redesenhar(); }
+    catch (e) { fundo.querySelector("#erro").textContent = e.message; }
+  });
   fundo.querySelector("#gravar").addEventListener("click", async () => {
-    try { await app.salvar(t => o.definirOrcado(t, mes, categoria, fundo.querySelector("#orcado").value)); fundo.remove(); app.redesenhar(); }
+    try { await app.salvar(t => { completar(t); o.definirOrcado(t, mes, categoria, fundo.querySelector("#orcado").value); }); fundo.remove(); app.redesenhar(); }
     catch (e) { fundo.querySelector("#erro").textContent = e.message; }
   });
 }

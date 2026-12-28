@@ -378,6 +378,14 @@ export function desfazerFatura(t, fatura, cartao) {
 }
 
 /** Um orçamento por categoria, para todos os cartões juntos. Zero tira. */
+/** Traz para um mês ainda sem orçamento o do último mês anterior que tem, com os mesmos valores. */
+export function copiarOrcamento(t, mes) {
+  const linhas = t["Cartão Orçamento"];
+  if (linhas.some(r => r["Mês"] === mes)) return;
+  const origem = linhas.map(r => r["Mês"]).filter(m => m < mes).sort().pop();
+  linhas.push(...linhas.filter(r => r["Mês"] === origem).map(r => ({ ...r, "Mês": mes })));
+}
+
 export function definirOrcado(t, mes, categoria, valor) {
   categoria = categoriaDe(t, categoria, "Saída")["Categoria"];
   const v = lerValor(valor || 0);
