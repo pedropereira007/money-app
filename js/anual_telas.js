@@ -50,14 +50,14 @@ function graficoDeLinha(valores, inicio, fim, descricao, marcarMenor = false) {
   return `<svg viewBox="0 0 300 100" role="img" aria-label="${descricao}"><polyline points="${pontos.join(" ")}"/>
     ${marcarMenor ? `<circle cx="${x}" cy="${y}" r="5"/>` : ""}</svg><div class="linha leve"><span>${inicio}</span><span>${fim}</span></div>`;
 }
-// seis meses por vez, para caber o nome do mês e o resultado (sem centavos) em cima das barras
+// seis meses por vez, para caber o nome do mês e o resultado em cima das barras
 function graficoDeBarras(entrou, saiu) {
   const maior = Math.max(1, ...entrou, ...saiu);
   const barra = (v, x, classe) => `<rect class="${classe}" x="${x}" y="${140 - Math.max(0, v) / maior * 112}" width="14" height="${Math.max(0, v) / maior * 112}" rx="2"/>`;
   const resultado = (v, i) => {
     if (!entrou[i] && !saiu[i]) return "";
-    const inteiro = Math.round(v), alto = Math.max(entrou[i], saiu[i], 0) / maior * 112;
-    return `<text class="${inteiro < 0 ? "s" : inteiro ? "e" : "mes"}" x="${i * 45 + 22.5}" y="${134 - alto}">${inteiro < 0 ? "−" : inteiro ? "+" : ""}${Math.abs(inteiro).toLocaleString("pt-BR")}</text>`;
+    const alto = Math.max(entrou[i], saiu[i], 0) / maior * 112;
+    return `<text class="${v < 0 ? "s" : v ? "e" : "mes"}" x="${i * 45 + 22.5}" y="${134 - alto}">${v < 0 ? "−" : v ? "+" : ""}${app.dinheiro(Math.abs(v))}</text>`;
   };
   return `<div class="rolagem"><svg class="barras" viewBox="0 0 540 160" role="img" aria-label="Entradas, saídas e resultado por mês">${entrou.map((v, i) =>
     `${barra(v, i * 45 + 8, "e")}${barra(saiu[i], i * 45 + 23, "s")}${resultado(r.centavos(v - saiu[i]), i)}<text class="mes" x="${i * 45 + 22.5}" y="156">${MESES[i].slice(0, 3)}</text>`).join("")}</svg></div>

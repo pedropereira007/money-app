@@ -331,8 +331,8 @@ main.somando { padding-bottom:110px; }
 .rolagem::-webkit-scrollbar { display:none; }
 .barras { display:block; width:200%; height:auto; stroke:none; }
 .barras rect.e, .barras text.e { fill:var(--entra); } .barras rect.s, .barras text.s { fill:var(--sai); }
-.barras text { font-size:11px; font-weight:600; text-anchor:middle; }
-.barras text.mes { font-weight:400; fill:var(--leve); }
+.barras text { font-size:9px; font-weight:600; text-anchor:middle; }
+.barras text.mes { font-size:11px; font-weight:400; fill:var(--leve); }
 .detalhes { padding:0 0 6px 14px; font-size:13px; color:var(--leve); border-bottom:1px solid var(--traco); }
 .detalhes .linha { padding:3px 0; }
 .detalhes .sai { color:var(--sai); }
