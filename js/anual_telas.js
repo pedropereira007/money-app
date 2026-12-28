@@ -4,6 +4,8 @@ import * as o from "./operacoes.js";
 import * as cad from "./cadastros.js";
 import { valoresPorCategoria, patrimonio, previsao } from "./anual.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
+import { imposto, linhasDoImposto } from "./imposto.js";
+import { montarPlanilha } from "./backup.js";
 import { folha, escolha, texto, numero, topo, botaoAno, roleta } from "./telas.js";
 
 let app;
@@ -30,9 +32,9 @@ const mesesDoAno = ano => MESES.map((_, i) => `${ano}-${String(i + 1).padStart(2
 export function anual(estado) {
   estado.aba ??= "Resumo";
   estado.ano ??= Number(app.hoje().slice(0, 4));
-  const abas = `<section class="quadro"><div class="chips">${["Resumo", "Patrimônio", "Previsão"].map(a =>
+  const abas = `<section class="quadro"><div class="chips">${["Resumo", "Patrimônio", "Previsão", "Imposto"].map(a =>
     `<button data-ver="${a}" aria-pressed="${a === estado.aba}">${a}</button>`).join("")}</div></section>`;
-  ({ "Resumo": resumoDoAno, "Patrimônio": telaPatrimonio, "Previsão": telaPrevisao })[estado.aba](estado, abas);
+  ({ "Resumo": resumoDoAno, "Patrimônio": telaPatrimonio, "Previsão": telaPrevisao, "Imposto": telaImposto })[estado.aba](estado, abas);
   todos("[data-ver]").forEach(b => b.addEventListener("click", () => { estado.aba = b.dataset.ver; app.redesenhar(); }));
   ligarAno(estado);
 }
@@ -106,6 +108,37 @@ export function mesPrevisto(estado) {
     <p class="leve meio">Saldo no fim do mês</p><p class="grande meio">${app.dinheiro(l.saldo)}</p></section>
     <section class="quadro">${l.itens.map(i => `<div class="registro"><span>${app.seguro(i.descricao)}<small>${app.seguro(i.origem)}</small></span>
       <span class="direita"><span class="${i.valor < 0 ? "sai" : "entra"}">${app.dinheiro(i.valor)}</span></span></div>`).join("") || '<p class="leve">Nada previsto.</p>'}</section>`);
+}
+
+function telaImposto(estado, abas) {
+  const d = imposto(app.dados, estado.ano), ano = estado.ano;
+  const item = (nome, abaixo, v) => `<div class="registro"><span>${app.seguro(nome)}${abaixo ? `<small>${abaixo}</small>` : ""}</span><span class="direita">${app.dinheiro(v)}</span></div>`;
+  const quadro = (titulo, itens) => `<section class="quadro"><b>${titulo}</b>${itens.join("") || '<p class="leve">Nada neste ano.</p>'}</section>`;
+  const nomes = (titulo, lista) => quadro(titulo, lista.map(([n, v]) => item(n, "", v)));
+  pintar("Visão anual", `${abas}
+    <section class="quadro">${seletorDeAno(ano)}<p class="leve">Pelo dia em que o dinheiro entrou ou saiu. Confira com um contador.</p>
+      <p class="aviso" role="alert"></p><button class="principal" id="gerar">Gerar planilha</button></section>
+    ${quadro("Bens e dívidas em 31/12", d.bens.filter(b => b.v[ano] || b.v[ano - 1])
+      .map(b => item(b.nome, `${b.tipo} · em ${ano - 1}: ${app.dinheiro(b.v[ano - 1] || 0)}`, b.v[ano] || 0)))}
+    ${quadro("Rendimentos (Rec.) mês a mês", d.rendimentos.map(([m, c, v]) => item(c, MESES[m - 1], v)))}
+    ${nomes("Juros por contrato", d.juros)}${nomes("Rendimento das aplicações", d.aplicacoes)}
+    ${nomes("Outras entradas", d.outras)}${nomes("Despesas por categoria", d.despesas)}`);
+  // a planilha é montada antes, para o toque já abrir o compartilhar
+  const pronta = montarPlanilha([[`Resumo ${ano}`, linhasDoImposto(d)]], `Resumo ${ano}.xlsx`);
+  $("#gerar").addEventListener("click", async () => {
+    try {
+      const arquivo = await pronta;
+      if (navigator.canShare?.({ files: [arquivo] })) await navigator.share({ files: [arquivo] });
+      else {
+        const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(arquivo), download: arquivo.name });
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      }
+    } catch (e) {
+      // fechar a tela de compartilhar sem escolher não é erro
+      if (e.name !== "AbortError") $(".aviso").textContent = "Não consegui gerar a planilha. Tente de novo.";
+    }
+  });
 }
 
 // ---------------------------------------------------------------- cadastros

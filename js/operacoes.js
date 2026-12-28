@@ -378,3 +378,36 @@ export function definirOrcado(t, mes, categoria, valor) {
   t["Cartão Orçamento"] = t["Cartão Orçamento"].filter(r => !(r["Mês"] === mes && mesmo(r["Categoria"], categoria)));
   if (v) t["Cartão Orçamento"].push({ "Mês": mes, "Categoria": categoria, "Orçado": v });
 }
+
+// ---- reembolso: só de despesa comum já paga; o que volta sai das despesas
+export const podeReembolsar = (t, r) => r["Tipo"] === "Saída" && r["Confirmado"] && !r["Contrato"] && !r["Parte"]
+  && r["Realizado"] > 0 && !t["Mov Aplicações"].some(m => m["Lançamento"] === r["ID"]);
+
+export function reembolsar(t, id, { valor, data, conta }) {
+  const r = achar(t, "Lançamentos", id);
+  if (!podeReembolsar(t, r)) erro("Só dá para reembolsar uma despesa comum já paga.");
+  const v = lerValor(valor);
+  if (!(v > 0 && v <= r["Realizado"])) erro(`Informe até ${r["Realizado"].toLocaleString("pt-BR", { minimumFractionDigits: 2 })}.`);
+  if (!data) erro("Escolha o dia em que caiu.");
+  t["Reembolsos"].push({
+    "ID": novoId(t, "Reembolsos"), "Mês": r["Mês"], "Data": r["Data pagamento"], "Descrição": r["Descrição"],
+    "Categoria": r["Categoria"], "Valor": v, "Conta": r["Conta"], "Forma": r["Forma"],
+    "Data devolução": data, "Conta devolução": contaDe(t, conta), "Lançamento": id,
+  });
+  r["Realizado"] = centavos(r["Realizado"] - v);
+}
+
+export function desfazerReembolso(t, id) {
+  const e = achar(t, "Reembolsos", id);
+  const r = t["Lançamentos"].find(x => x["ID"] === e["Lançamento"]);
+  if (r && r["Confirmado"]) r["Realizado"] = centavos(r["Realizado"] + e["Valor"]);
+  else { // a despesa não existe mais: volta como paga
+    t["Lançamentos"].push({
+      "ID": novoId(t, "Lançamentos"), "Mês": e["Mês"] || mesDe(e["Data"]), "Data": e["Data"], "Tipo": "Saída",
+      "Categoria": e["Categoria"], "Descrição": e["Descrição"], "Orçado": e["Valor"], "Confirmado": true,
+      "Realizado": e["Valor"], "Data pagamento": e["Data"], "Conta": e["Conta"], "Forma": e["Forma"],
+      "Contrato": null, "Parcela": null, "Parte": "", "Fixo": false,
+    });
+  }
+  t["Reembolsos"].splice(t["Reembolsos"].indexOf(e), 1);
+}

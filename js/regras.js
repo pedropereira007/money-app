@@ -116,8 +116,8 @@ export function movimentos(t, conta) {
     somar(r["Para"], r["Data"], r["Valor"], r["Descrição"] || `Transferência de ${r["De"]}`, ["Transferências", r["ID"]]);
   }
   for (const r of t["Reembolsos"]) {
-    somar(r["Conta"], r["Data"], -r["Valor"], r["Descrição"], ["Reembolsos"]);
-    if (r["Data devolução"]) somar(r["Conta devolução"], r["Data devolução"], r["Valor"], `Reembolso: ${r["Descrição"]}`, ["Reembolsos"]);
+    somar(r["Conta"], r["Data"], -r["Valor"], r["Descrição"], ["Reembolsos", r["ID"]]);
+    if (r["Data devolução"]) somar(r["Conta devolução"], r["Data devolução"], r["Valor"], `Reembolso: ${r["Descrição"]}`, ["Reembolsos", r["ID"]]);
   }
   for (const r of t["Ajustes de Saldo"]) somar(r["Conta"], r["Data"], r["Valor"], r["Descrição"] || "Ajuste de saldo", ["Ajustes de Saldo", r["ID"]]);
   return saida.sort((a, b) => (a.data || "").localeCompare(b.data || ""));

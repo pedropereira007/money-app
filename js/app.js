@@ -10,7 +10,7 @@ import { patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "5.5";
+const VERSAO = "5.7";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -247,7 +247,7 @@ function graficos() {
   const despesas = r.despesasPorGrupo(dados, mes), receitas = r.receitasPorCategoria(dados, mes);
   const total = l => r.centavos(l.reduce((s, g) => s + g[1], 0));
   return `<section class="quadro"><div class="carrossel">
-    ${rosca("Despesas por categoria", despesas, "Sem despesas neste mês.")}
+    ${rosca("Despesas por categoria", despesas, "Sem despesas neste mês.").replace('class="folha"', 'class="folha" id="ver-grupos" role="button"')}
     ${rosca("Receitas por categoria", receitas, "Sem receitas neste mês.")}
     ${entradasESaidas(total(receitas), total(despesas))}
     ${investimentosEPatrimonio()}
@@ -450,6 +450,7 @@ function pintar() {
   }
   if (aba === "inicio") {
     $("#escolher-mes").addEventListener("click", contexto.escolherMes);
+    $("#ver-grupos").addEventListener("click", () => ir({ nome: "grupos", mes }));
     $("#comecar")?.addEventListener("click", () => ir({ nome: "comecar", mes }));
     $("#lembrete")?.addEventListener("click", () => { aba = "mais"; ir({ nome: "config" }); });
     const carrossel = $(".carrossel");

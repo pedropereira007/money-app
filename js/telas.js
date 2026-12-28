@@ -40,19 +40,29 @@ export function roleta(marcado, escolher) {
   const nomes = Array.from({ length: 12 }, (_, i) => app.nomeDoMes(`2000-${String(i + 1).padStart(2, "0")}`).split(" ")[0]);
   const coluna = (id, rotulo, itens) => `<div id="${id}" role="group" aria-label="${rotulo}">${itens.map(x => `<button type="button">${x}</button>`).join("")}</div>`;
   const fundo = folha(`<b>${soAno ? "Escolher o ano" : "Escolher o mês"}</b><div class="roleta">
-    ${soAno ? "" : coluna("roda-mes", "Mês", Array(5).fill(nomes).flat())}${coluna("roda-ano", "Ano", anos)}</div>
+    ${soAno ? "" : coluna("roda-mes", "Mês", Array(21).fill(nomes).flat())}${coluna("roda-ano", "Ano", anos)}</div>
     <button class="principal" id="pronto">Pronto</button>`);
   const rodaMes = fundo.querySelector("#roda-mes"), rodaAno = fundo.querySelector("#roda-ano");
   const posicao = roda => Math.max(0, Math.min(roda.children.length - 1, Math.round(roda.scrollTop / 40)));
   for (const roda of [rodaMes, rodaAno].filter(Boolean)) {
     const marcar = () => [...roda.children].forEach((x, i) => x.classList.toggle("meio", i === posicao(roda)));
-    roda.scrollTop = (roda === rodaAno ? ano - de : 24 + Number(marcado.slice(5)) - 1) * 40;
+    roda.scrollTop = (roda === rodaAno ? ano - de : 120 + Number(marcado.slice(5)) - 1) * 40;
     roda.addEventListener("scroll", marcar);
     roda.addEventListener("click", e => {
       const i = [...roda.children].indexOf(e.target);
       if (i >= 0) roda.scrollTo({ top: i * 40, behavior: "smooth" });
     });
     marcar();
+  }
+  // passando de Dezembro para Janeiro (ou voltando), o ano acompanha
+  if (rodaMes) {
+    let volta = Math.floor(posicao(rodaMes) / 12);
+    rodaMes.addEventListener("scroll", () => {
+      const agora = Math.floor(posicao(rodaMes) / 12);
+      if (agora === volta) return;
+      rodaAno.scrollTop = (posicao(rodaAno) + agora - volta) * 40;
+      volta = agora;
+    });
   }
   fundo.querySelector("#pronto").addEventListener("click", () => {
     // ler antes de fechar: fora da tela a rolagem volta a zero
@@ -324,7 +334,8 @@ export function detalhe(estado) {
     <button class="ligacao meio largo" id="contrato">Abrir o contrato</button>`;
   else if (linha["Confirmado"]) corpo = `<p class="grande">${app.dinheiro(linha["Realizado"])}</p>
     <p class="leve">${entrada ? "Recebido" : "Pago"} em ${dataBR(linha["Data pagamento"])} · ${app.seguro(linha["Conta"])}${linha["Forma"] ? " · " + linha["Forma"] : ""}</p>
-    <p class="aviso" role="alert"></p><button class="principal" id="desfazer">Desfazer ${entrada ? "o recebimento" : "o pagamento"}</button>`;
+    <p class="aviso" role="alert"></p><button class="principal" id="desfazer">Desfazer ${entrada ? "o recebimento" : "o pagamento"}</button>
+    ${o.podeReembolsar(app.dados, linha) ? '<button class="ligacao contorno" id="reembolso">Foi reembolsado</button>' : ""}`;
   else corpo = campoValor(f.valor) + campoData("data", entrada ? "Data do recebimento" : "Data do pagamento", f.data)
     + escolha("conta", "Conta", contas(), f.conta, "Escolher") + escolha("forma", "Forma", o.FORMAS, f.forma, "Escolher")
     + (o.tipoDeAplicacao(app.dados, linha) ? escolha("aplicacao", "Aplicação", aplicacoes(), f.aplicacao, "Nenhuma") : "")
@@ -337,6 +348,7 @@ export function detalhe(estado) {
   $("#voltar").addEventListener("click", app.voltar);
   $("#data")?.addEventListener("click", () => { guardar(); calendario(f.data, d => { f.data = d; app.redesenhar(); }); });
   $("#confirmar")?.addEventListener("click", () => { guardar(); tentar(t => o.confirmar(t, linha["ID"], f)); });
+  $("#reembolso")?.addEventListener("click", () => app.ir({ nome: "reembolso", id: linha["ID"] }));
   $("#contrato")?.addEventListener("click", () => app.ir({ nome: "contrato", id: linha["Contrato"] }));
   $("#receber-parcela")?.addEventListener("click", () => app.ir({ nome: "parcela", id: linha["Contrato"], numero: linha["Parcela"] }));
   $("#desfazer-contrato")?.addEventListener("click", () => {
@@ -411,6 +423,41 @@ export function comecar(estado) {
   });
 }
 
+// ---------------------------------------------------------------- reembolso
+export function reembolso(estado) {
+  const linha = app.dados["Lançamentos"].find(x => x["ID"] === estado.id);
+  if (!linha) return app.voltar();
+  const f = estado.f ??= { valor: numero(linha["Realizado"]), data: app.hoje(), conta: linha["Conta"] };
+  app.tela.innerHTML = `${topo("Foi reembolsado")}<main><section class="quadro formulario">
+    <b>${app.seguro(linha["Descrição"] || linha["Categoria"])}</b><p class="leve">Pago ${app.dinheiro(linha["Realizado"])}</p>
+    ${campoValor(f.valor, "Quanto voltou")}${campoData("data", "Dia em que caiu", f.data)}${escolha("conta", "Em qual conta", contas(), f.conta, "Escolher")}
+    <p class="aviso" role="alert"></p><button class="principal" id="gravar">Guardar</button></section></main>`;
+  const guardar = () => todos(".formulario input, .formulario select").forEach(c => { f[c.id] = c.value; });
+  $("#voltar").addEventListener("click", app.voltar);
+  $("#data").addEventListener("click", () => { guardar(); calendario(f.data, d => { f.data = d; app.redesenhar(); }); });
+  $("#gravar").addEventListener("click", () => { guardar(); tentar(t => o.reembolsar(t, linha["ID"], f)); });
+}
+
+// ---------------------------------------------------------------- despesas por grupo, com os limites
+export function grupos(estado) {
+  const t = app.dados, lista = r.despesasPorGrupo(t, estado.mes).filter(g => g[1]).sort((a, b) => b[1] - a[1]);
+  const total = r.centavos(lista.reduce((s, g) => s + g[1], 0));
+  const linhaDe = ([nome, valor]) => {
+    const limite = (t["Limites"].find(l => r.semAcento(l["Grupo"]) === r.semAcento(nome)) || {})["Limite"] || 0;
+    const cheio = limite ? valor / limite : valor / total;
+    const cor = !limite ? "var(--botao)" : valor > limite ? "var(--sai)" : valor >= limite * 0.85 ? "#D99A00" : "var(--botao)";
+    return `<div class="grupo"><div class="linha"><span>${app.seguro(nome || "Sem grupo")} ${Math.round(valor / total * 100)}%</span><span>${app.dinheiro(valor)}</span></div>
+      <div class="faixa"><i style="width:${Math.max(1, Math.min(100, cheio * 100))}%;background:${cor}"></i></div>
+      ${limite ? `<small class="${valor > limite ? "sai" : ""}">${valor > limite ? "passou do limite" : "limite"} ${app.dinheiro(limite)}</small>` : ""}</div>`;
+  };
+  app.tela.innerHTML = `${topo("Despesas por grupo")}<main><section class="quadro">
+    <p class="leve meio">${app.nomeDoMes(estado.mes)}</p>
+    ${lista.map(linhaDe).join("") || '<p class="leve">Sem despesas neste mês.</p>'}
+    ${lista.length ? `<div class="linha forte"><span>Total</span><span>${app.dinheiro(total)}</span></div>` : ""}</section>
+    <p class="leve meio">O limite de cada grupo é definido em Cadastros, na categoria.</p></main>`;
+  $("#voltar").addEventListener("click", app.voltar);
+}
+
 // ---------------------------------------------------------------- movimentos do mês
 export function movimentos(estado) {
   const t = app.dados, mes = app.mes, filtro = estado.filtro || "Todos";
@@ -464,8 +511,12 @@ export function extrato(estado) {
   todos("[data-i]").forEach(b => b.addEventListener("click", () => {
     const [aba, chave] = linhas[Number(b.dataset.i)].origem;
     if (aba === "Lançamentos") return app.ir({ nome: "detalhe", id: chave });
+    if (aba === "Reembolsos") {
+      if (confirm("Desfazer este reembolso?")) app.salvar(x => o.desfazerReembolso(x, chave)).then(app.redesenhar, e => alert(e.message));
+      return;
+    }
     const nomes = { "Transferências": "esta transferência", "Ajustes de Saldo": "este ajuste de saldo", "Mov Aplicações": "este movimento da aplicação" };
-    if (!nomes[aba]) return alert(aba === "Faturas" ? "Para desfazer o pagamento, use a aba Cartão no mês da fatura." : "Reembolso é mexido por uma tela que vem depois.");
+    if (!nomes[aba]) return alert("Para desfazer o pagamento, use a aba Cartão no mês da fatura.");
     if (confirm(`Excluir ${nomes[aba]}?`)) app.salvar(x => o.excluirRegistro(x, aba, chave)).then(app.redesenhar, e => alert(e.message));
   }));
 }

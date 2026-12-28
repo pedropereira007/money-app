@@ -22,7 +22,7 @@ export function valoresPorCategoria(t, meses) {
 }
 
 // ---- patrimônio
-function contratoValeEm(t, c, data) {
+export function contratoValeEm(t, c, data) {
   const primeira = c["1ª parcela"];
   const inicio = c["Emprestado em"] || (primeira && diaNoMes(mesMais(mesDe(primeira), -1), Number(primeira.slice(8))));
   if (inicio && inicio > data) return false;

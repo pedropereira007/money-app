@@ -11,6 +11,7 @@ const letra = n => n < 26 ? String.fromCharCode(65 + n) : letra(Math.floor(n / 2
 function celula(valor, ref, estilo = "") {
   if (valor === null || valor === undefined || valor === "") return "";
   if (typeof valor === "object") {
+    if ("n" in valor) return `<c r="${ref}" s="3" t="inlineStr"><is><t xml:space="preserve">${xml(valor.n)}</t></is></c>`;
     if ("d" in valor) return valor.d ? `<c r="${ref}" s="2"><v>${serial(valor.d)}</v></c>` : "";
     return `<c r="${ref}" s="1"><v>${valor.v}</v></c>`;
   }
@@ -97,8 +98,9 @@ async function zipar(arquivos) {
   return new Blob([...partes, ...indice, fim], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 
-export async function montarBackup(t, hoje) {
-  const abas = [...abasDeLeitura(t, hoje), ...abasDaBase(t)];
+export const montarBackup = (t, hoje) => montarPlanilha([...abasDeLeitura(t, hoje), ...abasDaBase(t)], `Backup Money ${hoje}.xlsx`);
+
+export async function montarPlanilha(abas, nomeDoArquivo) {
   const tipo = "application/vnd.openxmlformats-officedocument.spreadsheetml";
   const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const relacoes = lista => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${lista}</Relationships>`;
@@ -115,5 +117,5 @@ ${abas.map(([nome], i) => `<sheet name="${xml(nome)}" sheetId="${i + 1}" r:id="r
     ["xl/styles.xml", ESTILOS],
     ...abas.map(([, linhas], i) => [`xl/worksheets/sheet${i + 1}.xml`, folha(linhas)]),
   ]);
-  return new File([blob], `Backup Money ${hoje}.xlsx`, { type: blob.type });
+  return new File([blob], nomeDoArquivo, { type: blob.type });
 }

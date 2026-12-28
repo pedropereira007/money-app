@@ -252,3 +252,9 @@ summary { padding:8px 0; color:var(--botao); cursor:pointer; }
 .quadro.fica { position:sticky; top:0; z-index:2; box-shadow:0 2px 8px #0002; }
 .campo input[type="checkbox"] { flex:none; width:51px; padding:0; background:var(--traco); }
 .campo input[type="checkbox"]:checked { background:var(--botao); }
+
+.grupo { padding:4px 0; }
+.grupo .faixa { height:5px; border-radius:3px; background:var(--fundo); }
+.grupo .faixa i { display:block; height:5px; border-radius:3px; }
+.grupo small { font-size:12px; color:var(--leve); }
+.grupo small.sai { color:var(--sai); }
