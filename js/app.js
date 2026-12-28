@@ -11,7 +11,7 @@ import { patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "6.5";
+const VERSAO = "6.8";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -238,19 +238,22 @@ function investimentosEPatrimonio() {
   }
   const investido = r.centavos(p.aplicacoes + p.aReceber);
   const linhas = [["Contas", p.contas], ["Investimentos", investido], ["Dívidas", -p.dividas]];
-  return rosca("Investimentos", [...grupos].sort((a, b) => b[1] - a[1]), "Nenhum investimento.")
-    + `<div class="folha patrimonio"><b>Patrimônio</b>${linhas.map(([nome, v]) =>
+  return atalho(rosca("Investimentos", [...grupos].sort((a, b) => b[1] - a[1]), "Nenhum investimento."), "ver-investimentos")
+    + `<div class="folha patrimonio" id="ver-patrimonio" role="button"><b>Patrimônio</b>${linhas.map(([nome, v]) =>
       `<div class="linha"><span>${nome}</span><span class="${v < 0 ? "sai" : ""}">${dinheiro(v)}</span></div>`).join("")}
       <p>Patrimônio líquido<b class="${p.total < 0 ? "sai" : ""}">${dinheiro(p.total)}</b></p></div>`;
 }
+
+// cada quadro dos gráficos abre a tela do que ele mostra
+const atalho = (html, id) => html.replace(/class="folha( patrimonio)?"/, (classe) => `${classe} id="${id}" role="button"`);
 
 function graficos() {
   const despesas = r.despesasPorGrupo(dados, mes), receitas = r.receitasPorCategoria(dados, mes);
   const total = l => r.centavos(l.reduce((s, g) => s + g[1], 0));
   return `<section class="quadro"><div class="carrossel">
-    ${rosca("Despesas por categoria", despesas, "Sem despesas neste mês.").replace('class="folha"', 'class="folha" id="ver-grupos" role="button"')}
-    ${rosca("Receitas por categoria", receitas, "Sem receitas neste mês.")}
-    ${entradasESaidas(total(receitas), total(despesas))}
+    ${atalho(rosca("Despesas por categoria", despesas, "Sem despesas neste mês."), "ver-grupos")}
+    ${atalho(rosca("Receitas por categoria", receitas, "Sem receitas neste mês."), "ver-receitas")}
+    ${atalho(entradasESaidas(total(receitas), total(despesas)), "ver-movimentos")}
     ${investimentosEPatrimonio()}
     </div><div class="pontos">${[0, 1, 2, 3, 4].map(i => `<i class="${i === pagina ? "este" : ""}"></i>`).join("")}</div></section>`;
 }
@@ -510,6 +513,10 @@ function pintar() {
     $("#ver-extrato").addEventListener("click", () => ir({ nome: "extrato" }));
     $("#ver-receber").addEventListener("click", () => lista("A receber"));
     $("#ver-pagar").addEventListener("click", () => lista("A pagar"));
+    $("#ver-receitas").addEventListener("click", () => lista("Entradas"));
+    $("#ver-movimentos").addEventListener("click", () => lista("Todos"));
+    $("#ver-investimentos").addEventListener("click", () => ir({ nome: "investimentos" }));
+    $("#ver-patrimonio").addEventListener("click", () => ir({ nome: "anual", aba: "Patrimônio" }));
   }
   if (aba === "mais") {
     $("#engrenagem").addEventListener("click", () => ir({ nome: "config" }));

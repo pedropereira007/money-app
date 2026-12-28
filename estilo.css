@@ -288,16 +288,29 @@ main.somando { padding-bottom:110px; }
 .somabox button { border:0; border-radius:8px; padding:8px 16px; background:var(--botao); color:#fff; font:inherit; font-weight:600; }
 .somabox ~ .leque { display:none; }
 
-.orcamento .tres { display:flex; justify-content:space-between; text-align:center; font-size:12px; color:var(--leve); margin-top:8px; }
-.orcamento .tres b { display:block; font-size:17px; color:var(--texto); }
-.orcamento .tres .sai b { color:var(--sai); }
-.orcamento .faixa { height:6px; border-radius:3px; background:var(--fundo); margin:6px 0 4px; overflow:hidden; }
-.orcamento .faixa i { display:block; height:6px; background:var(--botao); }
-.orcamento .faixa i.estourou { background:var(--sai); }
-.orcamento .categoria { display:block; width:100%; padding:8px 0; border:0; border-top:1px solid var(--traco); background:none; color:inherit; font:inherit; text-align:left; }
-.orcamento .categoria .linha { display:flex; justify-content:space-between; gap:8px; padding:0; }
-.orcamento .categoria small { font-size:12px; color:var(--leve); }
+.vistas { display:flex; gap:4px; margin-bottom:10px; padding:3px; border-radius:12px; background:var(--traco); }
+.vistas button { flex:1; padding:8px; border:0; border-radius:10px; background:none; color:inherit; font:inherit; }
+.vistas button[aria-pressed="true"] { background:var(--quadro); font-weight:600; }
+.orcamento { padding-top:0; overflow:hidden; }
+.orcamento .colunas { display:grid; grid-template-columns:minmax(0,1fr) repeat(3, 66px); gap:4px; text-align:right; font-size:13px; font-variant-numeric:tabular-nums; }
+.orcamento .colunas > span:first-child { text-align:left; }
+.orcamento .titulo { margin:0 -14px 2px; padding:9px 14px; background:#E6F1FB; color:#0C447C; font-weight:600; }
+:root[data-tema="escuro"] .orcamento .titulo { background:#14324D; color:#CFE4F8; }
+.orcamento .categoria { display:block; width:100%; padding:8px 0; border:0; border-bottom:1px solid var(--traco); background:none; color:inherit; font:inherit; text-align:left; }
+.orcamento .total { padding:9px 0; font-weight:600; }
+.orcamento .faixa { display:block; height:4px; border-radius:2px; background:var(--fundo); margin-top:5px; overflow:hidden; }
+.orcamento .faixa i { display:block; height:4px; background:#378ADD; }
+.orcamento .faixa i.estourou { background:#E24B4A; }
 
-.extrato .dia { margin:8px -6px 0; padding:4px 6px; background:var(--fundo); font-size:13px; font-weight:600; border-radius:6px; }
-.extrato .dodia { font-size:12px; color:var(--leve); border-bottom:1px solid var(--traco); }
-.totais { border:1px solid var(--traco); }
+.extrato { padding-left:8px; padding-right:8px; }
+.extrato .colunas { display:grid; grid-template-columns:31px minmax(0,1fr) repeat(3, 56px); gap:4px; align-items:center; text-align:right; font-size:12px; font-variant-numeric:tabular-nums; }
+.extrato .colunas > span:nth-child(-n+2) { text-align:left; overflow-wrap:anywhere; }
+.extrato .titulo { color:var(--leve); padding-bottom:6px; border-bottom:1px solid var(--traco); }
+.extrato .anterior { padding:8px 6px; background:#0e6b5c22; font-size:13px; }
+.extrato .registro { width:100%; padding:8px 0; border:0; border-bottom:1px solid var(--traco); background:none; color:inherit; font-family:inherit; }
+.extrato .registro.marcada { background:#0e6b5c22; }
+.extrato .registro small { display:block; color:var(--leve); font-size:11px; }
+.quadro.totais { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 8px; position:sticky; bottom:0; margin-bottom:0; border:1px solid var(--traco); box-shadow:0 -2px 8px #0002; font-size:12px; }
+.quadro.totais b { font-size:13px; }
+#tela > main.comtotais { padding-bottom:8px; }
+#tela > main.comtotais.somando { padding-bottom:110px; }
