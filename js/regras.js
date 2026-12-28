@@ -166,7 +166,7 @@ export const cartaoPorCategoria = (t, mes) => orcamento(t, mes).map(l =>
   [l.categoria, !tudoPago(t, mes) && l.orcado ? Math.max(l.orcado, l.realizado) : l.realizado]);
 
 // ---- resumo do mês
-const emprestimo = r => r["Tipo"] === "Saída" && Boolean(r["Contrato"]);
+export const emprestimo = r => r["Tipo"] === "Saída" && Boolean(r["Contrato"]);
 
 export function resumo(t, mes) {
   const doMes = t["Lançamentos"].filter(r => r["Mês"] === mes);

@@ -43,6 +43,8 @@ function resumoDoContrato(t, k) {
 }
 
 // ---------------------------------------------------------------- tela principal
+const titulo = (nome, desenho, cor = "entra") => `<b class="titulo ${cor}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${desenho}"/></svg><span>${nome}</span></b>`;
+const total = (nome, v, cor = "") => `<div class="linha forte"><span>${nome}</span><span class="${cor}">${app.dinheiro(v)}</span></div>`;
 export function investimentos() {
   const t = app.dados;
   const lista = t["Contratos"].map(k => ({ k, saldo: k["Situação"] === "Renegociado" ? 0 : c.saldoDevedor(t, k["ID"]) }));
@@ -50,17 +52,21 @@ export function investimentos() {
   const aplicacoes = t["Aplicações"].map(a => [a["Aplicação"], c.saldoAplicacao(t, a["Aplicação"])]);
   const dividas = t["Dívidas"].map(d => [d, c.saldoDivida(t, d["ID"])]);
   const soma = lista => r.centavos(lista.reduce((s, v) => s + v, 0));
+  const devido = soma(dividas.map(([d, v]) => d["Situação"] === "Quitada" ? 0 : v || 0));
   const contrato = x => linha(`data-contrato="${x.k["ID"]}"`, c.nomeDoContrato(t, x.k["ID"]), resumoDoContrato(t, x.k), app.dinheiro(x.saldo));
   pintar("Investimentos", `
     <section class="quadro"><div class="dois centro2"><div>Capital a juros<b>${app.dinheiro(soma(ativos.map(x => x.saldo)))}</b></div>
       <div>Aplicações<b>${app.dinheiro(soma(aplicacoes.map(a => a[1])))}</b></div></div></section>
-    <section class="quadro"><b>Contratos</b>${ativos.map(contrato).join("") || '<p class="leve">Nenhum contrato em aberto.</p>'}
+    <section class="quadro">${titulo("Juros e capital", "M12 4v10M8 10l4 4 4-4M5 19h14")}${ativos.map(contrato).join("") || '<p class="leve">Nenhum contrato em aberto.</p>'}
+      ${total("Total", soma(ativos.map(x => x.saldo)))}
       ${encerrados.length ? `<details><summary>Encerrados (${encerrados.length})</summary>${encerrados.map(contrato).join("")}</details>` : ""}</section>
-    <section class="quadro"><b>Aplicações</b>${aplicacoes.map(([nome, v]) => linha(`data-aplicacao="${app.seguro(nome)}"`, nome, c.classeDe(t, nome), app.dinheiro(v))).join("")
-      || '<p class="leve">Nenhuma aplicação.</p>'}</section>
-    <section class="quadro"><b>Dívidas</b>${dividas.map(([d, v]) => linha(`data-divida="${d["ID"]}"`, d["Nome"], d["Situação"],
+    <section class="quadro">${titulo("Aplicações", "M4 16l6-6 4 4 6-7M15 7h5v5")}${aplicacoes.map(([nome, v]) => linha(`data-aplicacao="${app.seguro(nome)}"`, nome, c.classeDe(t, nome), app.dinheiro(v))).join("")
+      || '<p class="leve">Nenhuma aplicação.</p>'}
+      ${total("Total", soma(aplicacoes.map(a => a[1])))}</section>
+    <section class="quadro">${titulo("Dívidas", "M12 15V5M8 9l4-4 4 4M5 19h14", "sai")}${dividas.map(([d, v]) => linha(`data-divida="${d["ID"]}"`, d["Nome"], d["Situação"],
       v === null ? "sem saldo" : `<span class="sai">${app.dinheiro(d["Situação"] === "Quitada" ? 0 : v)}</span>`)).join("")
-      || '<p class="leve">Nenhuma dívida cadastrada.</p>'}</section>`,
+      || '<p class="leve">Nenhuma dívida cadastrada.</p>'}
+      ${total("Total devido", devido, "sai")}</section>`,
     '<button id="novo-item" aria-label="Novo">+</button>');
   todos("[data-contrato]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "contrato", id: Number(b.dataset.contrato) })));
   todos("[data-aplicacao]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "aplicacao", aplicacao: b.dataset.aplicacao })));

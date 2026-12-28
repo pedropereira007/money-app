@@ -5,8 +5,9 @@ import { montarBackup } from "./backup.js";
 import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 import * as investir from "./contratos_telas.js";
+import * as ano from "./anual_telas.js";
 
-const VERSAO = "4.3";
+const VERSAO = "5.0";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -291,7 +292,9 @@ const chave = (id, nome, ligada) =>
 function mais() {
   return `<header class="topo"><span></span>Mais${ENGRENAGEM}</header><main>
     <section class="quadro lista">${opcao("extrato", "Extrato dos bancos", { icone: "M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18" })}
-    ${opcao("investimentos", "Investimentos e contratos", { icone: "M4 4v16h16M7 15l4-5 3 3 5-6" })}</section></main>`;
+    ${opcao("investimentos", "Investimentos e contratos", { icone: "M4 4v16h16M7 15l4-5 3 3 5-6" })}
+    ${opcao("anual", "Visão anual", { icone: "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4" })}
+    ${opcao("cadastros", "Cadastros", { icone: "M4 6h16M4 12h16M4 18h16M8 4v4M15 10v4M10 16v4" })}</section></main>`;
 }
 
 function configuracoes() {
@@ -324,6 +327,7 @@ const contexto = {
   get dados() { return dados; },
   get mes() { return mes; },
   mudarMes(n) { mes = r.mesMais(mes, n); desenhar(); },
+  abrirMes(m) { mes = m; aba = "lista"; sub = null; pilha.length = 0; listaEstado.filtro = "Todos"; desenhar(); },
   get conferencia() { return conferencia; },
   guardarConferencia(chave, valor) { conferencia = { ...conferencia, [chave]: valor }; return gravar("conferencia", conferencia); },
   async salvar(acao) {
@@ -334,7 +338,8 @@ const contexto = {
 };
 telas.ligar(contexto);
 investir.ligar(contexto);
-const TELAS = { ...telas, ...investir };
+ano.ligar(contexto);
+const TELAS = { ...telas, ...investir, ...ano };
 
 // parcelas de contrato e dízimo que entram sozinhos, como o computador faz ao abrir
 async function atualizar() {
@@ -444,6 +449,8 @@ function pintar() {
     $("#engrenagem").addEventListener("click", () => ir({ nome: "config" }));
     $("#extrato").addEventListener("click", () => ir({ nome: "extrato" }));
     $("#investimentos").addEventListener("click", () => ir({ nome: "investimentos" }));
+    $("#anual").addEventListener("click", () => ir({ nome: "anual" }));
+    $("#cadastros").addEventListener("click", () => ir({ nome: "cadastros" }));
   }
 }
 

@@ -210,3 +210,7 @@ summary { padding:8px 0; color:var(--botao); cursor:pointer; }
 .dica { background:#FAEEDA; color:#633806; border-radius:14px; padding:10px 12px; margin:0 0 10px; font-size:13px; }
 .dica .ligacao { color:inherit; text-decoration:underline; margin:0; }
 :root[data-tema="escuro"] .dica { background:#43320F; color:#FAC775; }
+
+.titulo { display:flex; align-items:center; gap:8px; }
+.titulo svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.titulo span { color:var(--texto); }
