@@ -266,7 +266,7 @@ export function cartao(estado) {
   const total = r.totalFatura(t, mes, nome), falta = r.faltaNaFatura(t, mes, nome), paga = o.faturaPaga(t, mes, nome);
   const pago = t["Faturas"].some(x => x["Fatura"] === mes && r.semAcento(x["Cartão"]) === r.semAcento(nome));
   const [fecha, vence] = nome ? o.datasDaFatura(t, nome, mes) : [];
-  const orcado = r.orcamento(t, mes).sort((a, b) => Math.max(b.realizado, b.orcado) - Math.max(a.realizado, a.orcado));
+  const orcado = r.orcamento(t, mes).sort((a, b) => b.orcado - a.orcado || r.semAcento(a.categoria).localeCompare(r.semAcento(b.categoria)));
   app.tela.innerHTML = `${topoDoMes(app.nomeDoMes(mes)).replace("<span></span>", CALCULADORA)}<main>
     <section class="quadro">${cartoes.length > 1 ? `<div class="chips rolar">${cartoes.map(c => `<button data-cartao="${app.seguro(c)}" aria-pressed="${c === nome}">${app.seguro(c)}</button>`).join("")}</div>` : ""}
       <p class="leve meio">${app.seguro(nome || "Nenhum cartão")} · fatura ${paga ? "paga" : total ? "aberta" : "sem compras"}</p>
@@ -279,8 +279,7 @@ export function cartao(estado) {
     <section class="quadro"><b>${itens.length} ${itens.length === 1 ? "compra" : "compras"}</b>${itens.map(c => `<button class="registro" data-compra="${c["ID"]}" data-soma="${c["Valor"]}">
       ${icone(c["Categoria"])}<span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${app.diaMes(c["Data"])} · ${curta(c["Categoria"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
       <span>${app.dinheiro(c["Valor"])}</span></button>`).join("") || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>
-    ${nome ? `<section class="quadro"><b>Por categoria</b><p class="leve">${orcado.length ? "Gasto de orçado. Toque para mudar o orçado." : "Nada orçado nem gasto neste mês."}</p>${orcado.map(l => `<button class="registro" data-orcar="${app.seguro(l.categoria)}">
-      ${icone(l.categoria)}<span>${app.seguro(l.categoria)}</span><span class="${l.orcado && l.saldo < 0 ? "sai" : ""}">${app.dinheiro(l.realizado)}${l.orcado ? " de " + app.dinheiro(l.orcado) : ""}</span></button>`).join("")}<button class="ligacao contorno" id="orcar-nova">+ Orçar categoria</button></section>` : ""}</main>`;
+    ${nome ? quadroDoOrcamento(orcado) : ""}</main>`;
   $("#escolher-mes").addEventListener("click", app.escolherMes);
   todos("[data-cartao]").forEach(b => b.addEventListener("click", () => { estado.cartao = b.dataset.cartao; app.redesenhar(); }));
   $("#pagar")?.addEventListener("click", () => app.ir({ nome: "pagar", cartao: nome, fatura: mes }));
@@ -293,6 +292,20 @@ export function cartao(estado) {
   todos("[data-orcar]").forEach(b => b.addEventListener("click", () => orcar(mes, b.dataset.orcar)));
   $("#orcar-nova")?.addEventListener("click", () => listaDeCategorias("Saída", c => orcar(mes, c)));
   ligarSoma(`cartao ${mes} ${nome}`);
+}
+
+// orçado, gasto e saldo do mês (todos os cartões juntos), como no computador
+function quadroDoOrcamento(linhas) {
+  const soma = campo => r.centavos(linhas.reduce((s, l) => s + l[campo], 0));
+  const orcado = soma("orcado"), gasto = soma("realizado"), saldo = r.centavos(orcado - gasto);
+  const faixa = (usado, de) => `<div class="faixa"><i class="${usado > de ? "estourou" : ""}" style="width:${de > 0 ? Math.min(100, usado / de * 100) : usado > 0 ? 100 : 0}%"></i></div>`;
+  return `<section class="quadro orcamento"><b>Orçamento do cartão</b>
+    <div class="tres"><div><b>${app.dinheiro(orcado)}</b>Orçado</div><div><b>${app.dinheiro(gasto)}</b>Gasto</div><div class="${saldo < 0 ? "sai" : ""}"><b>${app.dinheiro(saldo)}</b>Saldo</div></div>
+    ${faixa(gasto, orcado)}
+    ${linhas.map(l => `<button type="button" class="categoria" data-orcar="${app.seguro(l.categoria)}">
+      <span class="linha"><span>${app.seguro(curta(l.categoria))}</span><span class="${l.saldo < 0 ? "sai" : ""}">${app.dinheiro(l.saldo)}</span></span>
+      ${faixa(l.realizado, l.orcado)}<small>gasto ${app.dinheiro(l.realizado)} de ${app.dinheiro(l.orcado)}</small></button>`).join("") || '<p class="leve">Nada orçado nem gasto neste mês.</p>'}
+    <button class="ligacao contorno" id="orcar-nova">+ Orçar categoria</button></section>`;
 }
 
 function orcar(mes, categoria) {
@@ -674,13 +687,19 @@ export function conferir(estado) {
     <section class="quadro formulario"><p class="leve meio">${app.seguro(cartao)} · ${app.nomeDoMes(fatura)}</p>
       ${campoValor(app.seguro(guardado.banco), "Valor na fatura do banco")}
       <div class="linha"><span>Lançado no app</span><span>${app.dinheiro(total)}</span></div></section>
-    <section class="quadro fica"><div class="linha forte" id="resultado" aria-live="polite"></div>
-      <div class="linha"><span>Marcadas</span><span id="marcadas"></span></div></section>
+    <section class="quadro fica"><div class="linha forte" id="resultado" aria-live="polite"></div></section>
     <div id="dicas"></div>
-    <section class="quadro">${itens.map((c, i) => `<div class="conferida"><label><input type="checkbox" class="marca" data-i="${i}" ${marcas.has(assinatura(c)) ? "checked" : ""}>
-      <span>${app.seguro(nomeDa(c))}<small></small></span><b>${app.dinheiro(c["Valor"])}</b></label><button data-compra="${c["ID"]}" aria-label="Abrir a compra">›</button></div>`).join("")
+    <section class="quadro">${itens.map((c, i) => `<div class="conferida"><button type="button" class="marca" data-i="${i}">
+      <span>${app.seguro(nomeDa(c))}<small></small></span><b>${app.dinheiro(c["Valor"])}</b></button><button data-compra="${c["ID"]}" aria-label="Abrir a compra">›</button></div>`).join("")
       || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>
     <section class="quadro"><button class="principal" id="lancar-falta">Lançar compra que falta</button></section></main>`;
+
+  // a mesma caixa da calculadora, embaixo
+  $("main").classList.add("somando");
+  const caixa = Object.assign(document.createElement("div"), { className: "somabox" });
+  caixa.setAttribute("role", "status");
+  caixa.innerHTML = '<span><small></small><b></b></span><button type="button">Limpar</button>';
+  app.tela.append(caixa);
 
   const atualizar = () => {
     const d = diferenca();
@@ -694,17 +713,25 @@ export function conferir(estado) {
     $("#dicas").querySelectorAll("[data-compra]").forEach(b => b.addEventListener("click", () => abrirCompra(Number(b.dataset.compra))));
     todos(".conferida small").forEach((s, i) => { s.textContent = [app.diaMes(itens[i]["Data"]), ...avisos(itens[i])].join(" · "); });
     const feitas = itens.filter(c => marcas.has(assinatura(c)));
-    $("#marcadas").textContent = `${feitas.length} de ${itens.length} · ${app.dinheiro(r.centavos(feitas.reduce((s, c) => s + c["Valor"], 0)))}`;
+    caixa.querySelector("small").textContent = feitas.length ? `${feitas.length} ${feitas.length === 1 ? "marcado" : "marcados"} de ${itens.length}` : "Toque nas compras para somar";
+    caixa.querySelector("b").textContent = app.dinheiro(r.centavos(feitas.reduce((s, c) => s + c["Valor"], 0)));
+    todos(".conferida .marca").forEach((b, i) => {
+      const marcada = marcas.has(assinatura(itens[i]));
+      b.parentElement.classList.toggle("marcada", marcada);
+      b.setAttribute("aria-pressed", marcada);
+    });
   };
   const guardar = () => app.guardarConferencia(chave, { banco: guardado.banco, marcas: [...marcas] });
 
   $("#voltar").addEventListener("click", app.voltar);
   $("#valor").addEventListener("input", e => { guardado.banco = e.target.value.trim(); atualizar(); guardar(); });
-  todos(".marca").forEach(m => m.addEventListener("change", () => {
-    marcas[m.checked ? "add" : "delete"](assinatura(itens[m.dataset.i]));
+  todos(".marca").forEach(m => m.addEventListener("click", () => {
+    const a = assinatura(itens[m.dataset.i]);
+    marcas[marcas.has(a) ? "delete" : "add"](a);
     atualizar();
     guardar();
   }));
+  caixa.querySelector("button").addEventListener("click", () => { marcas.clear(); atualizar(); guardar(); });
   todos(".conferida [data-compra]").forEach(b => b.addEventListener("click", () => abrirCompra(Number(b.dataset.compra))));
   $("#lancar-falta").addEventListener("click", () => app.ir({ nome: "lancar", tipo: "Cartão", f: {
     valor: "", data: app.hoje(), mes: null, categoria: "", descricao: "", paguei: false, conta: "", forma: "", de: "", para: "",

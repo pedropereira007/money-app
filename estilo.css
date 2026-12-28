@@ -199,13 +199,14 @@ summary { padding:8px 0; color:var(--botao); cursor:pointer; }
 /* conferir fatura */
 .conferida { display:flex; align-items:center; gap:4px; border-bottom:1px solid var(--traco); }
 .conferida:last-child { border-bottom:0; }
-.conferida label { display:flex; flex:1; min-width:0; align-items:center; gap:10px; padding:9px 0; }
-.conferida label span { flex:1; min-width:0; }
+.conferida .marca { display:flex; flex:1; min-width:0; align-items:center; gap:10px; padding:9px 6px; border:0; background:none; color:inherit; font:inherit; text-align:left; }
+.conferida .marca span { flex:1; min-width:0; }
+.conferida.marcada { background:#0e6b5c22; box-shadow:inset 3px 0 0 var(--botao); }
 .conferida small { display:block; font-size:12px; color:var(--leve); }
 .conferida b { font-weight:400; }
-.conferida input[type="checkbox"], .proposta input[type="checkbox"] { width:22px; height:22px; border-radius:6px; }
-.conferida input[type="checkbox"]::after, .proposta input[type="checkbox"]::after { content:"✓"; background:none; box-shadow:none; width:auto; height:auto; top:0; left:4px; color:#fff; font-size:15px; transform:none; opacity:0; }
-.conferida input[type="checkbox"]:checked::after, .proposta input[type="checkbox"]:checked::after { transform:none; opacity:1; }
+.proposta input[type="checkbox"] { width:22px; height:22px; border-radius:6px; }
+.proposta input[type="checkbox"]::after { content:"✓"; background:none; box-shadow:none; width:auto; height:auto; top:0; left:4px; color:#fff; font-size:15px; transform:none; opacity:0; }
+.proposta input[type="checkbox"]:checked::after { transform:none; opacity:1; }
 .conferida > button { width:28px; height:40px; font-size:22px; color:var(--leve); }
 .dica { background:#FAEEDA; color:#633806; border-radius:14px; padding:10px 12px; margin:0 0 10px; font-size:13px; }
 .dica .ligacao { color:inherit; text-decoration:underline; margin:0; }
@@ -286,3 +287,13 @@ main.somando { padding-bottom:110px; }
 .somabox b { font-size:20px; }
 .somabox button { border:0; border-radius:8px; padding:8px 16px; background:var(--botao); color:#fff; font:inherit; font-weight:600; }
 .somabox ~ .leque { display:none; }
+
+.orcamento .tres { display:flex; justify-content:space-between; text-align:center; font-size:12px; color:var(--leve); margin-top:8px; }
+.orcamento .tres b { display:block; font-size:17px; color:var(--texto); }
+.orcamento .tres .sai b { color:var(--sai); }
+.orcamento .faixa { height:6px; border-radius:3px; background:var(--fundo); margin:6px 0 4px; overflow:hidden; }
+.orcamento .faixa i { display:block; height:6px; background:var(--botao); }
+.orcamento .faixa i.estourou { background:var(--sai); }
+.orcamento .categoria { display:block; width:100%; padding:8px 0; border:0; border-top:1px solid var(--traco); background:none; color:inherit; font:inherit; text-align:left; }
+.orcamento .categoria .linha { display:flex; justify-content:space-between; gap:8px; padding:0; }
+.orcamento .categoria small { font-size:12px; color:var(--leve); }
