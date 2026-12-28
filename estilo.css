@@ -175,3 +175,17 @@ summary { padding:8px 0; color:var(--botao); cursor:pointer; }
 :root[data-tema="escuro"] summary { color:var(--entra); }
 .quadro progress { width:100%; }
 .linha.forte { font-weight:600; border-top:1px solid var(--traco); padding-top:4px; }
+
+.chips.totais { margin-top:0; flex-wrap:nowrap; }
+.chips.filtros.totais button { flex:1; padding:6px 8px; font-size:12px; }
+.chips.filtros.totais b { display:block; font-size:17px; }
+
+/* listas com linhas separando: Mais e Configurações */
+.quadro.lista { padding-top:4px; padding-bottom:4px; }
+.opcao { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:8px 0; text-align:left; }
+.opcao + .opcao, .lista > .aviso + .opcao { border-top:1px solid var(--traco); }
+.opcao > span:not(.fim) { flex:1; min-width:0; }
+.opcao small { display:block; font-size:12px; color:var(--leve); }
+.opcao i { font-style:normal; font-size:20px; color:var(--leve); }
+.opcao svg { width:20px; height:20px; flex:none; fill:none; stroke:var(--entra); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.lista > .aviso:empty, #resposta:empty { display:none; }

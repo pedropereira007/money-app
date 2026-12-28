@@ -341,10 +341,14 @@ export function movimentos(estado) {
     const falta = r.faltaNaFatura(t, mes, cartao), total = r.totalFatura(t, mes, cartao);
     linhas.push({ cartao, data: null, nome: `Fatura ${cartao}`, valor: -(falta || total), feito: !falta, situacao: falta ? "a pagar" : "paga" });
   }
-  if (filtro !== "Todos") linhas = linhas.filter(x => !x.feito && (x.valor > 0) === (filtro === "A receber"));
+  // Entradas e Saídas: tudo do tipo, confirmado ou não. A receber e A pagar: só o que falta.
+  const entra = x => x.situacao.includes("receb");
+  if (filtro === "Entradas" || filtro === "Saídas") linhas = linhas.filter(x => entra(x) === (filtro === "Entradas"));
+  else if (filtro !== "Todos") linhas = linhas.filter(x => !x.feito && entra(x) === (filtro === "A receber"));
   linhas.sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
   app.tela.innerHTML = `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${app.nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header><main>
-    <section class="quadro"><div class="dois centro2"><div>Entradas<b class="entra">${app.dinheiro(entrou)}</b></div><div>Saídas<b class="sai">${app.dinheiro(saiu)}</b></div></div>
+    <section class="quadro"><div class="chips filtros totais">${[["Entradas", "receber", entrou], ["Saídas", "pagar", saiu]].map(([x, cor, v]) =>
+      `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x} <b>${app.dinheiro(v)}</b></button>`).join("")}</div>
     <div class="chips filtros">${[["Todos", "", ""], ["A receber", "receber", r.resumo(t, mes).receber], ["A pagar", "pagar", r.resumo(t, mes).pagar]].map(([x, cor, v]) =>
       `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x}${cor ? ` <b>${app.dinheiro(v)}</b>` : ""}</button>`).join("")}</div></section>
     <section class="quadro">${linhas.length ? linhas.map(x => `<button class="registro" ${x.id ? `data-id="${x.id}"` : `data-fatura="${app.seguro(x.cartao)}"`}>
@@ -352,7 +356,7 @@ export function movimentos(estado) {
       : '<p class="leve">Nada aqui neste mês.</p>'}</section></main>`;
   $("#antes").addEventListener("click", () => app.mudarMes(-1));
   $("#depois").addEventListener("click", () => app.mudarMes(1));
-  todos("[data-filtro]").forEach(b => b.addEventListener("click", () => { estado.filtro = b.dataset.filtro; app.redesenhar(); }));
+  todos("[data-filtro]").forEach(b => b.addEventListener("click", () => { estado.filtro = b.dataset.filtro === filtro ? "Todos" : b.dataset.filtro; app.redesenhar(); }));
   todos("[data-id]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "detalhe", id: Number(b.dataset.id) })));
   todos("[data-fatura]").forEach(b => b.addEventListener("click", () => app.abrirCartao(b.dataset.fatura)));
 }

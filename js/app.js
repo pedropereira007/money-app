@@ -6,7 +6,7 @@ import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 import * as investir from "./contratos_telas.js";
 
-const VERSAO = "4.1";
+const VERSAO = "4.2";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -280,22 +280,29 @@ async function fazerBackup() {
 
 // Mais mostra só as telas; o que é ajuste fica na engrenagem
 const ENGRENAGEM = '<button id="engrenagem" aria-label="Configurações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM10.5 3h3l.5 2.5 1.8.8 2.200-1.400 2.100 2.100-1.400 2.200.8 1.8 2.500.5v3l-2.500.5-.8 1.8 1.400 2.200-2.100 2.100-2.200-1.400-1.800.8-.5 2.500h-3l-.5-2.500-1.800-.8-2.200 1.400-2.100-2.100 1.400-2.200-.8-1.800L2 13.500v-3l2.500-.5.8-1.800-1.400-2.200L6 3.900l2.200 1.400 1.800-.8z"/></svg></button>';
+// uma linha da lista: texto à esquerda, setinha ou chave à direita
+const opcao = (id, nome, { icone = "", abaixo = "", direita = "›" } = {}) =>
+  `<button class="opcao" id="${id}">${icone ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icone}"/></svg>` : ""}<span>${nome}${abaixo ? `<small>${abaixo}</small>` : ""}</span><i>${direita}</i></button>`;
+const chave = (id, nome, ligada) =>
+  `<label class="opcao"><span>${nome}</span><input type="checkbox" id="${id}" role="switch" ${ligada ? "checked" : ""}></label>`;
+
 function mais() {
   return `<header class="topo"><span></span>Mais${ENGRENAGEM}</header><main>
-    <section class="quadro"><button class="item" id="extrato">Extrato dos bancos</button><button class="item" id="investimentos">Investimentos e contratos</button></section></main>`;
+    <section class="quadro lista">${opcao("extrato", "Extrato dos bancos", { icone: "M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18" })}
+    ${opcao("investimentos", "Investimentos e contratos", { icone: "M4 4v16h16M7 15l4-5 3 3 5-6" })}</section></main>`;
 }
 
 function configuracoes() {
   const escuro = document.documentElement.dataset.tema === "escuro";
+  const ultimo = ultimoBackup ? `Último: ${diaMes(ultimoBackup)}/${ultimoBackup.slice(0, 4)}` : "Nenhum backup ainda.";
   return `<header class="topo"><button id="voltar" aria-label="Voltar">‹</button>Configurações<span></span></header><main>
-    <section class="quadro"><label class="linha">Modo escuro<input type="checkbox" id="escuro" role="switch" ${escuro ? "checked" : ""}></label></section>
-    <section class="quadro"><label class="linha">Pedir código ao abrir<input type="checkbox" id="pedir" role="switch" ${temCodigo ? "checked" : ""}></label>
-    ${temCodigo ? '<button class="ligacao" id="trocar">Trocar código</button>' : ""}</section>
-    <section class="quadro"><b>Backup</b><p class="leve">${ultimoBackup ? `Último: ${diaMes(ultimoBackup)}/${ultimoBackup.slice(0, 4)}` : "Nenhum backup ainda."}</p>
-    <button class="principal" id="backup">Fazer backup</button><p class="aviso" id="aviso-backup" role="alert"></p></section>
-    <section class="quadro"><b>Restaurar ou importar</b><p class="leve">A planilha escolhida substitui os dados do celular.</p>${campoDeArquivo}</section>
-    <section class="quadro"><div class="linha"><span>Versão</span><span>${VERSAO}</span></div>
-    ${registro ? '<button class="ligacao" id="procurar">Procurar atualização</button><p class="leve" id="resposta"></p>' : ""}</section></main>`;
+    <section class="quadro lista">${chave("escuro", "Modo escuro", escuro)}${chave("pedir", "Pedir código ao abrir", temCodigo)}
+    ${temCodigo ? opcao("trocar", "Trocar código") : ""}</section>
+    <section class="quadro lista">${opcao("backup", "Fazer backup", { abaixo: ultimo })}
+    <label class="opcao"><span>Restaurar ou importar<small>A planilha escolhida substitui os dados do celular.</small></span><i>›</i><input id="arquivo" type="file" accept=".xlsx" hidden></label>
+    <p class="aviso" id="aviso-backup" role="alert"></p></section>
+    <section class="quadro lista"><div class="opcao"><span>Versão</span><span class="fim">${VERSAO}</span></div>
+    ${registro ? opcao("procurar", "Procurar atualização") + '<p class="leve" id="resposta"></p>' : ""}</section></main>`;
 }
 
 /** Abre uma tela por cima (lançar, detalhe, extrato). Com trocar, substitui a atual. */
