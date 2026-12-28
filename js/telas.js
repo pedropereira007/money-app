@@ -610,15 +610,22 @@ export function movimentos(estado) {
 export function extrato(estado) {
   const t = app.dados, mes = estado.mes ??= r.mesDe(app.hoje()), conta = estado.conta || "";
   const { linhas, fim } = o.extrato(t, conta ? [conta] : contas(), mes);
+  const anterior = r.centavos(fim - linhas.reduce((s, m) => s + m.valor, 0));
+  // em "Todos", a transferência entre os próprios bancos não é entrada nem saída
+  const contam = linhas.filter(m => conta || m.origem[0] !== "Transferências");
+  const entradas = r.centavos(contam.reduce((s, m) => s + Math.max(m.valor, 0), 0));
+  const saidas = r.centavos(contam.reduce((s, m) => s - Math.min(m.valor, 0), 0));
   app.tela.innerHTML = `${topo("Extrato", `<span>${CALCULADORA}</span>`)}<main><section class="quadro">
     <div class="chips rolar">${["", ...contas()].map(c => `<button data-conta="${app.seguro(c)}" aria-pressed="${c === conta}">${app.seguro(c || "Todos")}</button>`).join("")}</div>
     <div class="calmes">${botaoMes(app.nomeDoMes(mes))}</div>
-    <p class="leve meio">Saldo no fim do mês</p><p class="grande meio">${app.dinheiro(fim)}</p>
     ${conta ? '<button class="ligacao meio largo" id="ajustar">Ajustar saldo com o banco</button>' : ""}</section>
-    <section class="quadro">${linhas.length ? linhas.map((m, i) => `<button class="registro" data-i="${i}" data-soma="${m.valor}">
-      <span>${app.seguro(m.descricao)}<small>${app.diaMes(m.data)} · ${app.seguro(m.conta)}</small></span>
-      <span class="direita">${linhaValor(m.valor)}<small>${app.dinheiro(m.saldo)}</small></span></button>`).join("")
-      : '<p class="leve">Sem movimentos neste mês.</p>'}</section></main>`;
+    <section class="quadro extrato"><div class="linha"><span>Saldo anterior</span><span>${app.dinheiro(anterior)}</span></div>
+      ${linhas.length ? linhas.map((m, i) => `${m.data !== linhas[i - 1]?.data ? `<p class="dia">${app.diaMes(m.data)}</p>` : ""}<button class="registro" data-i="${i}" data-soma="${m.valor}">
+      <span>${app.seguro(m.descricao)}<small>${app.seguro(m.conta)}</small></span><span class="direita">${linhaValor(m.valor)}</span></button>${m.data !== linhas[i + 1]?.data ? `<div class="linha dodia"><span>Saldo do dia</span><span>${app.dinheiro(m.saldo)}</span></div>` : ""}`).join("")
+      : '<p class="leve">Sem movimentos neste mês.</p>'}</section>
+    <section class="quadro totais"><div class="linha"><span>Total de entradas</span><span class="entra">${app.dinheiro(entradas)}</span></div>
+      <div class="linha"><span>Total de saídas</span><span class="sai">${app.dinheiro(saidas)}</span></div>
+      <div class="linha forte"><span>Saldo</span><span>${app.dinheiro(fim)}</span></div></section></main>`;
   $("#voltar").addEventListener("click", app.voltar);
   $("#escolher-mes").addEventListener("click", () => roleta(mes, m => { estado.mes = m; app.redesenhar(); }));
   todos("[data-conta]").forEach(b => b.addEventListener("click", () => { estado.conta = b.dataset.conta; app.redesenhar(); }));

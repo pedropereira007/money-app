@@ -297,3 +297,7 @@ main.somando { padding-bottom:110px; }
 .orcamento .categoria { display:block; width:100%; padding:8px 0; border:0; border-top:1px solid var(--traco); background:none; color:inherit; font:inherit; text-align:left; }
 .orcamento .categoria .linha { display:flex; justify-content:space-between; gap:8px; padding:0; }
 .orcamento .categoria small { font-size:12px; color:var(--leve); }
+
+.extrato .dia { margin:8px -6px 0; padding:4px 6px; background:var(--fundo); font-size:13px; font-weight:600; border-radius:6px; }
+.extrato .dodia { font-size:12px; color:var(--leve); border-bottom:1px solid var(--traco); }
+.totais { border:1px solid var(--traco); }
