@@ -1,0 +1,302 @@
+import { lerPlanilha } from "./planilha.js";
+import * as r from "./regras.js";
+import { ler, gravar, embaralhar, confere } from "./guardar.js";
+import { montarBackup } from "./backup.js";
+
+const VERSAO = "1.0";
+const tela = document.getElementById("tela");
+const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
+let dados = null, mes = null, aba = "inicio", pagina = 0, ultimoBackup = null;
+
+const dinheiro = v => (v < 0 ? "− " : "") + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nomeDoMes = m => `${MESES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+const diaMes = d => d ? `${d.slice(8)}/${d.slice(5, 7)}` : "";
+const hoje = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const seguro = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = s => tela.querySelector(s);
+
+function mostrar(html) { tela.innerHTML = html; }
+
+// ---------------------------------------------------------------- código
+const caixinhas = () => `<label class="caixas" aria-label="Código de 6 números">${"<span></span>".repeat(6)}
+  <input id="codigo" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>`;
+
+function pedirCodigo(titulo, aoCompletar, extra = "") {
+  mostrar(`<div class="centro"><div class="cartao">
+    <div class="cadeado">${icone("cadeado")}</div><b>${titulo}</b>${caixinhas()}
+    <p class="aviso" role="alert"></p>${extra}</div></div>`);
+  const campo = $("#codigo"), marcas = tela.querySelectorAll(".caixas span");
+  campo.addEventListener("input", async () => {
+    campo.value = campo.value.replace(/\D/g, "");
+    marcas.forEach((m, i) => m.textContent = i < campo.value.length ? "•" : "");
+    if (campo.value.length < 6) return;
+    const digitado = campo.value;
+    campo.disabled = true;
+    const erro = await aoCompletar(digitado);
+    if (erro && campo.isConnected) {
+      campo.disabled = false;
+      campo.value = "";
+      marcas.forEach(m => m.textContent = "");
+      $(".aviso").textContent = erro;
+      campo.focus();
+    }
+  });
+  campo.focus();
+}
+
+function criarCodigo(depois) {
+  pedirCodigo("Crie um código de 6 números", async primeiro => {
+    pedirCodigo("Digite o código de novo", async segundo => {
+      if (segundo !== primeiro) { criarCodigo(depois); $(".aviso").textContent = "Os dois não são iguais."; return; }
+      pedirAnimal(primeiro, depois);
+    });
+  });
+}
+
+function pedirAnimal(codigo, depois) {
+  mostrar(`<div class="centro"><form class="cartao"><b>Se esquecer o código</b>
+    <label for="animal">Nome do seu animal de estimação</label><input id="animal" type="text" autocomplete="off">
+    <p class="aviso" role="alert"></p><button class="principal">Guardar</button></form></div>`);
+  $("#animal").focus();
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const animal = r.semAcento($("#animal").value);
+    if (!animal) { $(".aviso").textContent = "Escreva o nome."; return; }
+    await gravar("senha", { codigo: await embaralhar(codigo), animal: await embaralhar(animal), erros: 0, espera: 0 });
+    depois();
+  });
+}
+
+async function entrar() {
+  const senha = await ler("senha");
+  if (!senha) return criarCodigo(abrirDados);
+  pedirCodigo("Digite o código", async digitado => {
+    const s = await ler("senha");
+    if (Date.now() < s.espera) return `Espere ${Math.ceil((s.espera - Date.now()) / 1000)} segundos.`;
+    if (await confere(digitado, s.codigo)) {
+      await gravar("senha", { ...s, erros: 0 });
+      abrirDados();
+      return;
+    }
+    const erros = s.erros + 1;
+    await gravar("senha", { ...s, erros: erros % 5, espera: erros >= 5 ? Date.now() + 60000 : 0 });
+    return erros >= 5 ? "Muitas tentativas. Espere 60 segundos." : "Código errado.";
+  }, `<button class="ligacao" id="esqueci">Esqueci o código</button>`);
+  $("#esqueci").addEventListener("click", esqueci);
+}
+
+function esqueci() {
+  mostrar(`<div class="centro"><form class="cartao"><b>Esqueci o código</b>
+    <label for="animal">Nome do seu animal de estimação</label><input id="animal" type="text" autocomplete="off">
+    <p class="aviso" role="alert"></p><button class="principal">Conferir</button>
+    <button type="button" class="ligacao" id="voltar">Voltar</button></form></div>`);
+  $("#voltar").addEventListener("click", entrar);
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const s = await ler("senha");
+    if (Date.now() < s.espera) { $(".aviso").textContent = "Espere um minuto."; return; }
+    if (await confere(r.semAcento($("#animal").value), s.animal)) return criarCodigo(abrirDados);
+    const erros = s.erros + 1;
+    await gravar("senha", { ...s, erros: erros % 5, espera: erros >= 5 ? Date.now() + 60000 : 0 });
+    $(".aviso").textContent = "Não confere.";
+  });
+}
+
+// ---------------------------------------------------------------- planilha
+export async function importar(arquivo) {
+  const novos = r.montarDados(await lerPlanilha(await arquivo.arrayBuffer()));
+  await gravar("dados", novos);
+  dados = novos;
+  mes = r.mesInicial(dados, hoje());
+  aba = "inicio";
+  desenhar();
+}
+
+const campoDeArquivo = `<label class="principal">Escolher a planilha<input id="arquivo" type="file" accept=".xlsx" hidden></label><p class="aviso" role="alert"></p>`;
+
+function ligarArquivo() {
+  $("#arquivo").addEventListener("change", async e => {
+    const arquivo = e.target.files[0];
+    if (!arquivo) return;
+    if (dados && !confirm("A planilha escolhida vai substituir os dados do celular. Continuar?")) return;
+    $(".aviso").textContent = "Lendo a planilha...";
+    try { await importar(arquivo); }
+    catch (erro) { $(".aviso").textContent = erro.message; e.target.value = ""; }
+  });
+}
+
+async function abrirDados() {
+  dados = await ler("dados") || null;
+  ultimoBackup = await ler("backup") || null;
+  if (!dados) {
+    mostrar(`<div class="centro"><div class="cartao"><b>Traga a sua planilha</b>
+      <p>Ela é lida só neste aparelho.</p>${campoDeArquivo}</div></div>`);
+    return ligarArquivo();
+  }
+  mes = r.mesInicial(dados, hoje());
+  desenhar();
+}
+
+// ---------------------------------------------------------------- telas
+const DESENHOS = {
+  cadeado: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z",
+  inicio: "M4 11l8-7 8 7M6 10v10h12V10",
+  lista: "M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1",
+  cartao: "M3 6h18v12H3zM3 10h18",
+  mais: "M4 7h16M4 12h16M4 17h16",
+};
+const icone = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DESENHOS[n]}"/></svg>`;
+
+function barra() {
+  return `<nav>${[["inicio", "Início"], ["lista", "Movimentos"], ["cartao", "Cartão"], ["mais", "Mais"]]
+    .map(([id, nome]) => `<button data-aba="${id}" ${aba === id ? 'aria-current="page"' : ""}>${icone(id)}${nome}</button>`).join("")}</nav>`;
+}
+
+function rosca(titulo, itens, vazio) {
+  const grupos = itens.filter(g => g[1] > 0);
+  const total = r.centavos(grupos.reduce((s, g) => s + g[1], 0));
+  if (!total) return `<div class="folha"><b>${titulo}</b><p class="leve">${vazio}</p></div>`;
+  const partes = grupos.length > 5 ? [...grupos.slice(0, 4), ["Outros", grupos.slice(4).reduce((s, g) => s + g[1], 0)]] : grupos;
+  let antes = 0;
+  const arcos = partes.map((g, i) => {
+    const p = g[1] / total * 100;
+    const arco = `<circle cx="21" cy="21" r="15.9" stroke="${CORES[i]}" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${-antes}"/>`;
+    antes += p;
+    return arco;
+  }).join("");
+  return `<div class="folha"><b>${titulo}</b><div class="rosca">
+    <svg viewBox="0 0 42 42" role="img" aria-label="Total ${dinheiro(total)}"><g fill="none" stroke-width="6" transform="rotate(-90 21 21)">${arcos}</g>
+    <text x="21" y="22.8" text-anchor="middle">${dinheiro(total)}</text></svg>
+    <ul>${partes.map((g, i) => `<li><i style="background:${CORES[i]}"></i><span>${seguro(g[0] || "Sem grupo")}</span>${Math.round(g[1] / total * 100)}%</li>`).join("")}</ul></div></div>`;
+}
+
+function entradasESaidas(entradas, saidas) {
+  const maior = Math.max(entradas, saidas, 1);
+  const barraDe = (nome, valor, classe) => `<div class="linha"><span>${nome}</span><span class="${classe}">${dinheiro(valor)}</span></div>
+    <progress class="${classe}" max="${maior}" value="${Math.max(valor, 0)}"></progress>`;
+  return `<div class="folha"><b>Entradas e saídas</b>${barraDe("Entradas", entradas, "entra")}${barraDe("Saídas", saidas, "sai")}
+    <div class="linha"><span>Diferença</span><span>${dinheiro(r.centavos(entradas - saidas))}</span></div></div>`;
+}
+
+function graficos() {
+  const despesas = r.despesasPorGrupo(dados, mes), receitas = r.receitasPorCategoria(dados, mes);
+  const total = l => r.centavos(l.reduce((s, g) => s + g[1], 0));
+  return `<section class="quadro"><div class="carrossel">
+    ${rosca("Despesas por categoria", despesas, "Sem despesas neste mês.")}
+    ${rosca("Receitas por categoria", receitas, "Sem receitas neste mês.")}
+    ${entradasESaidas(total(receitas), total(despesas))}
+    </div><div class="pontos">${[0, 1, 2].map(i => `<i class="${i === pagina ? "este" : ""}"></i>`).join("")}</div></section>`;
+}
+
+function inicio() {
+  const s = r.resumo(dados, mes);
+  const inicial = r.saldoTotal(dados, r.diaNoMes(r.mesMais(mes, -1), 31));
+  const lista = r.proximos(dados, mes);
+  return `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header>
+    <main>
+      <section class="quadro saldos"><div><b>${dinheiro(inicial)}</b>Inicial</div>
+        <div class="atual"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b>${dinheiro(s.previsto)}</b>Previsto</div></section>
+      <section class="quadro dois"><div>↙ A receber<b class="entra">${dinheiro(s.receber)}</b></div><div>↗ A pagar<b class="sai">${dinheiro(s.pagar)}</b></div></section>
+      ${lembrete()}
+      ${graficos()}
+      <section class="quadro"><b>Próximos lançamentos</b>${lista.length ? lista.slice(0, 8).map(x =>
+        `<div class="linha"><span>${diaMes(x.data)} · ${seguro(x.nome)}</span><span class="${x.entrada ? "entra" : ""}">${dinheiro(x.valor)}</span></div>`).join("")
+        : '<p class="leve">Nada pendente neste mês.</p>'}</section>
+    </main>`;
+}
+
+const lembrete = () => ultimoBackup && r.mesDe(ultimoBackup) === r.mesDe(hoje()) ? "" :
+  `<section class="quadro"><button class="ligacao" id="lembrete">Faça o backup deste mês ›</button></section>`;
+
+async function fazerBackup() {
+  const aviso = $("#aviso-backup");
+  aviso.textContent = "Preparando...";
+  try {
+    const arquivo = await montarBackup(dados, hoje());
+    if (navigator.canShare?.({ files: [arquivo] })) await navigator.share({ files: [arquivo] });
+    else {
+      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(arquivo), download: arquivo.name });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    }
+    ultimoBackup = hoje();
+    await gravar("backup", ultimoBackup);
+    desenhar();
+  } catch (erro) {
+    // fechar a tela de compartilhar sem escolher não é erro
+    aviso.textContent = erro.name === "AbortError" ? "" : "Não consegui fazer o backup. Tente de novo.";
+  }
+}
+
+function mais() {
+  const escuro = document.documentElement.dataset.tema === "escuro";
+  return `<header class="topo"><span></span>Mais<span></span></header><main>
+    <section class="quadro"><label class="linha">Modo escuro<input type="checkbox" id="escuro" role="switch" ${escuro ? "checked" : ""}></label></section>
+    <section class="quadro"><b>Backup</b><p class="leve">${ultimoBackup ? `Último: ${diaMes(ultimoBackup)}/${ultimoBackup.slice(0, 4)}` : "Nenhum backup ainda."}</p>
+    <button class="principal" id="backup">Fazer backup</button><p class="aviso" id="aviso-backup" role="alert"></p></section>
+    <section class="quadro"><b>Restaurar ou importar</b><p class="leve">A planilha escolhida substitui os dados do celular.</p>${campoDeArquivo}</section>
+    <section class="quadro"><div class="linha"><span>Versão</span><span>${VERSAO}</span></div>
+    ${registro ? '<button class="ligacao" id="procurar">Procurar atualização</button><p class="leve" id="resposta"></p>' : ""}</section></main>`;
+}
+
+function desenhar() {
+  const emBreve = `<header class="topo"><span></span>${aba === "lista" ? "Movimentos" : "Cartão"}<span></span></header>
+    <main><section class="quadro"><p class="leve">Esta tela vem na próxima parte.</p></section></main>`;
+  mostrar((aba === "inicio" ? inicio() : aba === "mais" ? mais() : emBreve) + barra());
+  tela.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => { aba = b.dataset.aba; desenhar(); }));
+  if (aba === "inicio") {
+    $("#antes").addEventListener("click", () => { mes = r.mesMais(mes, -1); desenhar(); });
+    $("#depois").addEventListener("click", () => { mes = r.mesMais(mes, 1); desenhar(); });
+    $("#lembrete")?.addEventListener("click", () => { aba = "mais"; desenhar(); });
+    const carrossel = $(".carrossel");
+    carrossel.scrollLeft = pagina * carrossel.clientWidth;
+    carrossel.addEventListener("scroll", () => {
+      pagina = Math.round(carrossel.scrollLeft / carrossel.clientWidth);
+      tela.querySelectorAll(".pontos i").forEach((p, i) => p.classList.toggle("este", i === pagina));
+    });
+  }
+  if (aba === "mais") {
+    ligarArquivo();
+    $("#backup").addEventListener("click", fazerBackup);
+    $("#procurar")?.addEventListener("click", async () => {
+      const resposta = $("#resposta");
+      try {
+        await registro.update();
+        resposta.textContent = registro.installing || registro.waiting ? "Baixando a atualização..." : "Você já está na versão mais nova.";
+      } catch { resposta.textContent = "Sem internet agora."; }
+    });
+    $("#escuro").addEventListener("change", e => {
+      document.documentElement.dataset.tema = e.target.checked ? "escuro" : "";
+      localStorage.setItem("tema", document.documentElement.dataset.tema);
+    });
+  }
+}
+
+// ---------------------------------------------------------------- uso sem internet e atualização
+let registro = null;
+
+function avisarAtualizacao() {
+  if (!registro.waiting || !navigator.serviceWorker.controller || document.getElementById("atualizar")) return;
+  const botao = Object.assign(document.createElement("button"), { id: "atualizar", className: "principal", textContent: "Há uma atualização: tocar aqui" });
+  botao.addEventListener("click", () => {
+    navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
+    registro.waiting.postMessage("atualizar");
+  });
+  document.body.append(botao);
+}
+
+async function instalar() {
+  if (!("serviceWorker" in navigator) || location.protocol !== "https:") return;
+  navigator.storage?.persist?.();
+  registro = await navigator.serviceWorker.register("sw.js");
+  avisarAtualizacao();
+  registro.addEventListener("updatefound", () => {
+    const novo = registro.installing;
+    novo.addEventListener("statechange", () => { if (novo.state === "installed") avisarAtualizacao(); });
+  });
+}
+
+document.documentElement.dataset.tema = localStorage.getItem("tema") || "";
+instalar().catch(() => {});
+entrar();
