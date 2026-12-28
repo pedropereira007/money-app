@@ -11,7 +11,7 @@ import { previsao, patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "7.2";
+const VERSAO = "7.4";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -31,41 +31,54 @@ const $ = s => tela.querySelector(s);
 function mostrar(html) { tela.innerHTML = html; }
 
 // ---------------------------------------------------------------- código
-const caixinhas = tam => `<label class="caixas" aria-label="Código de ${tam} números">${"<span></span>".repeat(tam)}
-  <input id="codigo" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${tam}" autocomplete="off"></label>`;
+// teclado próprio: abre pronto, sem esperar o do aparelho
+const teclado = () => `<div class="teclado">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "apagar"].map(k => k === "" ? "<span></span>"
+  : `<button type="button" data-tecla="${k}"${k === "apagar" ? ' aria-label="Apagar"' : ""}>${k === "apagar" ? "⌫" : k}</button>`).join("")}</div>`;
+// teclado de verdade também vale (no computador)
+let teclar = null;
+document.addEventListener("keydown", e => {
+  if (!teclar || !$(".teclado")) return;
+  if (/^[0-9]$/.test(e.key)) teclar(e.key);
+  else if (e.key === "Backspace") teclar("apagar");
+});
 
 function pedirCodigo(titulo, aoCompletar, extra = "", tam = 6) {
-  mostrar(`<div class="centro alto"><div class="cartao">
-    <div class="cadeado">${icone("cadeado")}</div><b>${titulo}</b>${caixinhas(tam)}
+  mostrar(`<div class="centro codigo"><div>
+    <img src="icones/icone-180.png" alt="Money" width="76" height="76"><b>${titulo}</b>
+    <div class="marcas" role="status">${"<span></span>".repeat(tam)}</div>
     <button type="button" class="ligacao" id="ver" aria-pressed="false">Ver o código</button>
-    <p class="aviso" role="alert"></p>${extra}</div></div>`);
-  const campo = $("#codigo"), marcas = tela.querySelectorAll(".caixas span");
-  let aVista = false;
-  const pintarCaixas = () => marcas.forEach((m, i) => m.textContent = i < campo.value.length ? (aVista ? campo.value[i] : "•") : "");
-  // sem isso o toque no botão fecha o teclado
-  $("#ver").addEventListener("pointerdown", e => e.preventDefault());
+    <p class="aviso" role="alert"></p>${teclado()}${extra}</div></div>`);
+  const marcas = tela.querySelectorAll(".marcas span"), caixa = $(".marcas");
+  let digitado = "", aVista = false, ocupado = false;
+  const pintar = () => {
+    marcas.forEach((m, i) => { m.className = i < digitado.length ? "cheia" : ""; m.textContent = aVista && i < digitado.length ? digitado[i] : ""; });
+    caixa.classList.toggle("avista", aVista);
+    caixa.setAttribute("aria-label", `${digitado.length} de ${tam} números`);
+  };
   $("#ver").addEventListener("click", () => {
     aVista = !aVista;
     $("#ver").textContent = aVista ? "Esconder o código" : "Ver o código";
     $("#ver").setAttribute("aria-pressed", aVista);
-    pintarCaixas();
+    pintar();
   });
-  campo.addEventListener("input", async () => {
-    campo.value = campo.value.replace(/\D/g, "");
-    pintarCaixas();
-    if (campo.value.length < tam) return;
-    const digitado = campo.value;
-    campo.disabled = true;
+  teclar = async k => {
+    if (ocupado) return;
+    if (k === "apagar") digitado = digitado.slice(0, -1);
+    else if (digitado.length < tam) digitado += k;
+    $(".aviso").textContent = "";
+    pintar();
+    if (digitado.length < tam) return;
+    ocupado = true;
     const erro = await aoCompletar(digitado);
-    if (erro && campo.isConnected) {
-      campo.disabled = false;
-      campo.value = "";
-      pintarCaixas();
+    if (erro && caixa.isConnected) {
+      digitado = "";
+      ocupado = false;
+      pintar();
       $(".aviso").textContent = erro;
-      campo.focus();
     }
-  });
-  campo.focus();
+  };
+  tela.querySelectorAll("[data-tecla]").forEach(b => b.addEventListener("click", () => teclar(b.dataset.tecla)));
+  pintar();
 }
 
 const botaoCancelar = `<button type="button" class="ligacao contorno" id="cancelar">Cancelar</button>`;
@@ -287,7 +300,6 @@ function inicio() {
         <div class="atual" id="ver-extrato" role="button"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${quarto < 0 ? "sai" : ""}">${dinheiro(quarto)}</b>${passado ? "Resultado do mês" : quarto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
       <section class="quadro dois"><div id="ver-receber" role="button">↙ A receber<b class="entra">${dinheiro(s.receber)}</b></div><div id="ver-pagar" role="button">↗ A pagar<b class="sai">${dinheiro(s.pagar)}</b></div></section>
       ${quadroDeAvisos()}
-      ${lembrete()}
       ${faltaComecar(dados, mes) ? `<section class="quadro"><button class="principal comecar" id="comecar">Começar ${nomeDoMes(mes).split(" ")[0]}</button></section>` : ""}
       ${graficos()}
       <section class="quadro proximos"><b>Próximos lançamentos</b><div class="rola">${lista.length ? lista.slice(0, 8).map(x =>
@@ -297,15 +309,31 @@ function inicio() {
 }
 
 // os três avisos mais urgentes; o resto fica em "Ver todos"
+// backup e versão nova também são avisos: somem quando resolvidos
+function avisosDoApp() {
+  const lista = [], fechado = r.ultimoMesFechado(dados, hoje());
+  if (fechado && fechado > mesDoBackup) lista.push({ cor: "amarelo", alvo: ["Backup"], texto: `${nomeDoMes(fechado)} fechou: faça o backup` });
+  if (temVersaoNova()) lista.push({ cor: "verde", alvo: ["Atualizar"], texto: "Há uma versão nova: tocar para atualizar" });
+  return lista;
+}
+const todosOsAvisos = () => [...avisos(dados, hoje()), ...avisosDoApp()];
+// no Início cabem três linhas; as do app nunca ficam escondidas
+function avisosDoInicio() {
+  const doApp = avisosDoApp();
+  return [...avisos(dados, hoje()).slice(0, 3 - doApp.length), ...doApp];
+}
+
 function quadroDeAvisos() {
-  const lista = avisos(dados, hoje());
-  if (!lista.length) return "";
-  return `<section class="quadro avisos"><b>Avisos (${lista.length})</b>${lista.slice(0, 3).map(telas.linhaDeAviso).join("")}
-    ${lista.length > 3 ? '<button class="ligacao" id="ver-avisos">Ver todos</button>' : ""}</section>`;
+  const total = todosOsAvisos().length, visiveis = avisosDoInicio();
+  if (!total) return "";
+  return `<section class="quadro avisos"><b>Avisos (${total})</b>${visiveis.map(telas.linhaDeAviso).join("")}
+    ${total > visiveis.length ? '<button class="ligacao" id="ver-avisos">Ver todos</button>' : ""}</section>`;
 }
 
 // o toque leva direto ao item, como no computador
 async function irParaAviso({ alvo: [tipo, ...chave], texto }) {
+  if (tipo === "Backup") return fazerBackup();
+  if (tipo === "Atualizar") return atualizarApp();
   if (tipo === "Lançamentos") return ir({ nome: "detalhe", id: chave[0] });
   if (tipo === "Faturas") { mes = chave[0]; return contexto.abrirCartao(chave[1]); }
   if (tipo === "Contratos") return ir({ nome: "contrato", id: chave[0] });
@@ -318,16 +346,10 @@ async function irParaAviso({ alvo: [tipo, ...chave], texto }) {
   desenhar();
 }
 
-// o aviso só aparece quando um mês fecha e ainda não foi feito o backup depois disso
-function lembrete() {
-  const fechado = r.ultimoMesFechado(dados, hoje());
-  if (!fechado || fechado <= mesDoBackup) return "";
-  return `<section class="quadro"><button class="ligacao" id="lembrete">${nomeDoMes(fechado)} fechou. Faça o backup ›</button></section>`;
-}
-
 async function fazerBackup() {
-  const aviso = $("#aviso-backup");
-  aviso.textContent = "Preparando...";
+  // pelo Início não há onde escrever: só o erro aparece
+  const aviso = $("#aviso-backup"), dizer = texto => { if (aviso) aviso.textContent = texto; else if (texto && texto !== "Preparando...") alert(texto); };
+  dizer("Preparando...");
   try {
     const arquivo = await montarBackup(dados, hoje());
     if (navigator.canShare?.({ files: [arquivo] })) await navigator.share({ files: [arquivo] });
@@ -343,7 +365,7 @@ async function fazerBackup() {
     desenhar();
   } catch (erro) {
     // fechar a tela de compartilhar sem escolher não é erro
-    aviso.textContent = erro.name === "AbortError" ? "" : "Não consegui fazer o backup. Tente de novo.";
+    dizer(erro.name === "AbortError" ? "" : "Não consegui fazer o backup. Tente de novo.");
   }
 }
 
@@ -393,6 +415,7 @@ const contexto = {
   get dados() { return dados; },
   get mes() { return mes; },
   irParaAviso(a) { irParaAviso(a); },
+  todosOsAvisos,
   escolherMes() { telas.roleta(mes, m => { mes = m; desenhar(); }); },
   abrirMes(m) { mes = m; aba = "lista"; sub = null; pilha.length = 0; listaEstado.filtro = "Todos"; desenhar(); },
   get conferencia() { return conferencia; },
@@ -515,11 +538,10 @@ function pintar() {
   }
   if (aba === "inicio") {
     $("#escolher-mes").addEventListener("click", contexto.escolherMes);
-    telas.ligarAvisos(avisos(dados, hoje()));
+    telas.ligarAvisos(avisosDoInicio());
     $("#ver-avisos")?.addEventListener("click", () => ir({ nome: "avisos" }));
     $("#ver-grupos").addEventListener("click", () => ir({ nome: "grupos", mes }));
     $("#comecar")?.addEventListener("click", () => ir({ nome: "comecar", mes }));
-    $("#lembrete")?.addEventListener("click", () => { aba = "mais"; ir({ nome: "config" }); });
     const carrossel = $(".carrossel");
     carrossel.scrollLeft = pagina * carrossel.clientWidth;
     carrossel.addEventListener("scroll", () => {
@@ -567,6 +589,7 @@ function ligarConfiguracoes() {
     try {
       await registro.update();
       resposta.textContent = registro.installing || registro.waiting ? "Baixando a atualização..." : "Você já está na versão mais nova.";
+      avisarAtualizacao();
     } catch { resposta.textContent = "Sem internet agora."; }
   });
   $("#escuro").addEventListener("change", e => {
@@ -578,14 +601,20 @@ function ligarConfiguracoes() {
 // ---------------------------------------------------------------- uso sem internet e atualização
 let registro = null;
 
+const temVersaoNova = () => Boolean(registro?.waiting && navigator.serviceWorker.controller);
+function atualizarApp() {
+  navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
+  registro.waiting.postMessage("atualizar");
+}
+
+// mostra o aviso assim que a versão nova chega, sem tirar o dono de onde está
 function avisarAtualizacao() {
-  if (!registro.waiting || !navigator.serviceWorker.controller || document.getElementById("atualizar")) return;
-  const botao = Object.assign(document.createElement("button"), { id: "atualizar", className: "principal", textContent: "Há uma atualização: tocar aqui" });
-  botao.addEventListener("click", () => {
-    navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
-    registro.waiting.postMessage("atualizar");
-  });
-  document.body.append(botao);
+  if (!temVersaoNova()) return;
+  const resposta = $("#resposta");
+  if (resposta) {
+    resposta.innerHTML = '<button type="button" class="ligacao">Versão nova pronta: tocar para atualizar</button>';
+    resposta.firstChild.addEventListener("click", atualizarApp);
+  } else if ($(".saldos") && !document.querySelector(".fundo")) desenhar();
 }
 
 async function instalar() {
@@ -597,6 +626,10 @@ async function instalar() {
     const novo = registro.installing;
     novo.addEventListener("statechange", () => { if (novo.state === "installed") avisarAtualizacao(); });
   });
+  // procura versão nova ao abrir e ao voltar para o app
+  const procurar = () => registro.update().catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") procurar(); });
+  procurar();
 }
 
 document.documentElement.dataset.tema = localStorage.getItem("tema") || "";

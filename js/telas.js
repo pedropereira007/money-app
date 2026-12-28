@@ -494,7 +494,7 @@ export function grupos(estado) {
 export const linhaDeAviso = (a, i) => `<button type="button" class="alerta ${a.cor}" data-aviso="${i}"><span>${app.seguro(a.texto)}</span><i>›</i></button>`;
 export const ligarAvisos = lista => todos("[data-aviso]").forEach(b => b.addEventListener("click", () => app.irParaAviso(lista[Number(b.dataset.aviso)])));
 export function telaDeAvisos() {
-  const lista = avisos(app.dados, app.hoje());
+  const lista = app.todosOsAvisos();
   app.tela.innerHTML = `${topo("Avisos")}<main><section class="quadro avisos">${lista.map(linhaDeAviso).join("") || '<p class="leve">Nada para conferir.</p>'}</section></main>`;
   $("#voltar").addEventListener("click", app.voltar);
   ligarAvisos(lista);
