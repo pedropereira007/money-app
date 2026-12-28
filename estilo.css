@@ -5,6 +5,8 @@ body { background:var(--fundo); color:var(--texto); font:15px -apple-system, "Se
 button, input, label.principal { font:inherit; color:inherit; }
 /* sem zoom ao tocar duas vezes; campo com letra menor que 16px também faz o iPhone aproximar */
 * { touch-action:manipulation; }
+/* o iPhone não aplica a trava do toque duplo dentro dos desenhos: o toque passa direto para a caixa em volta */
+svg { pointer-events:none; }
 input, textarea { font-size:16px; }
 button { border:0; background:none; cursor:pointer; }
 svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
@@ -312,7 +314,8 @@ main.somando { padding-bottom:110px; }
 .orcamento .faixa i.estourou { background:#E24B4A; }
 
 .extrato { padding-left:8px; padding-right:8px; }
-.extrato .colunas { display:grid; grid-template-columns:31px minmax(0,1fr) repeat(3, 56px); gap:4px; align-items:center; text-align:right; font-size:12px; font-variant-numeric:tabular-nums; }
+.extrato .colunas > span:first-child { white-space:nowrap; }
+.extrato .colunas { display:grid; grid-template-columns:38px minmax(0,1fr) repeat(3, 55px); gap:4px; align-items:center; text-align:right; font-size:12px; font-variant-numeric:tabular-nums; }
 .extrato .colunas > span:nth-child(-n+2) { text-align:left; overflow-wrap:anywhere; }
 .extrato .titulo { color:var(--leve); padding-bottom:6px; border-bottom:1px solid var(--traco); }
 .extrato .anterior { padding:8px 6px; background:#0e6b5c22; font-size:13px; }

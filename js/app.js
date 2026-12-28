@@ -11,7 +11,7 @@ import { previsao, patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "8.6";
+const VERSAO = "8.8";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -311,7 +311,7 @@ function inicio() {
       ${quadroDeAvisos()}
       ${faltaComecar(dados, mes) ? `<section class="quadro"><button class="principal comecar" id="comecar">Começar ${nomeDoMes(mes).split(" ")[0]}</button></section>` : ""}
       ${graficos()}
-      <section class="quadro proximos"><b>Próximos lançamentos</b><div class="rola">${lista.length ? lista.slice(0, 8).map(x =>
+      <section class="quadro proximos" id="ver-pendentes" role="button"><b>Próximos lançamentos</b><div class="rola">${lista.length ? lista.slice(0, 8).map(x =>
         `<div class="linha"><span>${diaMes(x.data)} · ${seguro(x.nome)}</span><span class="${x.entrada ? "entra" : ""}">${dinheiro(x.valor)}</span></div>`).join("")
         : '<p class="leve">Nada pendente neste mês.</p>'}</div></section>
     </main>`;
@@ -588,6 +588,7 @@ function pintar() {
     $("#ver-extrato").addEventListener("click", () => ir({ nome: "extrato" }));
     $("#ver-receber").addEventListener("click", () => lista("A receber"));
     $("#ver-pagar").addEventListener("click", () => lista("A pagar"));
+    $("#ver-pendentes").addEventListener("click", () => lista("Pendentes"));
     $("#ver-receitas").addEventListener("click", () => lista("Entradas"));
     $("#ver-movimentos").addEventListener("click", () => lista("Todos"));
     $("#ver-investimentos").addEventListener("click", () => ir({ nome: "investimentos" }));

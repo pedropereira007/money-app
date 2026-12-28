@@ -681,6 +681,7 @@ export function movimentos(estado) {
   const entra = x => x.situacao.includes("receb");
   if (filtro === "Entradas" || filtro === "Saídas") linhas = linhas.filter(x => entra(x) === (filtro === "Entradas"));
   else if (filtro === "Confirmados") linhas = linhas.filter(x => x.feito);
+  else if (filtro === "Pendentes") linhas = linhas.filter(x => !x.feito);
   else if (filtro !== "Todos") linhas = linhas.filter(x => !x.feito && entra(x) === (filtro === "A receber"));
   const categorias = linhas.map(x => x.categoria);
   const escolhidas = (estado.categorias || []).filter(x => categorias.includes(x));
@@ -692,7 +693,7 @@ export function movimentos(estado) {
   app.tela.innerHTML = `${topoDoMes(app.nomeDoMes(mes)).replace("<span></span>", CALCULADORA).replace("<span></span></header>", LUPA + "</header>")}<main>
     <section class="quadro"><div class="chips filtros totais">${[["Entradas", "receber", entrou], ["Saídas", "pagar", saiu]].map(([x, cor, v]) =>
       `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x} <b>${app.dinheiro(v)}</b></button>`).join("")}</div>
-    <div class="chips filtros">${[["Todos", "", ""], ["A receber", "receber", r.resumo(t, mes).receber], ["A pagar", "pagar", r.resumo(t, mes).pagar], ["Confirmados", "", ""]].map(([x, cor, v]) =>
+    <div class="chips filtros">${[["Todos", "", ""], ["A receber", "receber", r.resumo(t, mes).receber], ["A pagar", "pagar", r.resumo(t, mes).pagar], ["Pendentes", "", ""], ["Confirmados", "", ""]].map(([x, cor, v]) =>
       `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x}${cor ? ` <b>${app.dinheiro(v)}</b>` : ""}</button>`).join("")}</div></section>
     <section class="quadro"><div class="ordem">${camposDeLista(categorias, escolhidas, ordem)}</div>
     ${escolhidas.length ? `<div class="linha forte"><span>${linhas.length} ${linhas.length === 1 ? "lançamento" : "lançamentos"}</span><span class="${somaDaCategoria < 0 ? "sai" : "entra"}">${app.dinheiro(somaDaCategoria)}</span></div>` : ""}
