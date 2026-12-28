@@ -5,7 +5,7 @@ import { montarBackup } from "./backup.js";
 import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 
-const VERSAO = "3.3";
+const VERSAO = "3.4";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -28,13 +28,24 @@ const caixinhas = tam => `<label class="caixas" aria-label="Código de ${tam} n�
   <input id="codigo" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${tam}" autocomplete="off"></label>`;
 
 function pedirCodigo(titulo, aoCompletar, extra = "", tam = 6) {
-  mostrar(`<div class="centro"><div class="cartao">
+  mostrar(`<div class="centro alto"><div class="cartao">
     <div class="cadeado">${icone("cadeado")}</div><b>${titulo}</b>${caixinhas(tam)}
+    <button type="button" class="ligacao" id="ver" aria-pressed="false">Ver o código</button>
     <p class="aviso" role="alert"></p>${extra}</div></div>`);
   const campo = $("#codigo"), marcas = tela.querySelectorAll(".caixas span");
+  let aVista = false;
+  const pintarCaixas = () => marcas.forEach((m, i) => m.textContent = i < campo.value.length ? (aVista ? campo.value[i] : "•") : "");
+  // sem isso o toque no botão fecha o teclado
+  $("#ver").addEventListener("pointerdown", e => e.preventDefault());
+  $("#ver").addEventListener("click", () => {
+    aVista = !aVista;
+    $("#ver").textContent = aVista ? "Esconder o código" : "Ver o código";
+    $("#ver").setAttribute("aria-pressed", aVista);
+    pintarCaixas();
+  });
   campo.addEventListener("input", async () => {
     campo.value = campo.value.replace(/\D/g, "");
-    marcas.forEach((m, i) => m.textContent = i < campo.value.length ? "•" : "");
+    pintarCaixas();
     if (campo.value.length < tam) return;
     const digitado = campo.value;
     campo.disabled = true;
@@ -42,7 +53,7 @@ function pedirCodigo(titulo, aoCompletar, extra = "", tam = 6) {
     if (erro && campo.isConnected) {
       campo.disabled = false;
       campo.value = "";
-      marcas.forEach(m => m.textContent = "");
+      pintarCaixas();
       $(".aviso").textContent = erro;
       campo.focus();
     }
@@ -50,7 +61,7 @@ function pedirCodigo(titulo, aoCompletar, extra = "", tam = 6) {
   campo.focus();
 }
 
-const botaoCancelar = `<button type="button" class="ligacao" id="cancelar">Cancelar</button>`;
+const botaoCancelar = `<button type="button" class="ligacao contorno" id="cancelar">Cancelar</button>`;
 const ligarCancelar = cancelar => cancelar && $("#cancelar").addEventListener("click", cancelar);
 
 function criarCodigo(depois, cancelar, erro = "", tam = 6) {
@@ -71,7 +82,7 @@ function criarCodigo(depois, cancelar, erro = "", tam = 6) {
 }
 
 function pedirAnimal(codigo, depois, cancelar) {
-  mostrar(`<div class="centro"><form class="cartao"><b>Se esquecer o código</b>
+  mostrar(`<div class="centro alto"><form class="cartao"><b>Se esquecer o código</b>
     <label for="animal">Nome do seu animal de estimação</label><input id="animal" type="text" autocomplete="off">
     <p class="aviso" role="alert"></p><button class="principal">Guardar</button>${cancelar ? botaoCancelar : ""}</form></div>`);
   ligarCancelar(cancelar);
@@ -113,7 +124,7 @@ async function entrar() {
 }
 
 function esqueci(voltar) {
-  mostrar(`<div class="centro"><form class="cartao"><b>Esqueci o código</b>
+  mostrar(`<div class="centro alto"><form class="cartao"><b>Esqueci o código</b>
     <label for="animal">Nome do seu animal de estimação</label><input id="animal" type="text" autocomplete="off">
     <p class="aviso" role="alert"></p><button class="principal">Conferir</button>
     <button type="button" class="ligacao" id="voltar">Voltar</button></form></div>`);

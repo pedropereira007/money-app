@@ -164,3 +164,7 @@ main.fixa > section.proximos { flex:0 1 auto; min-height:104px; display:flex; fl
 .chips.filtros .pagar[aria-pressed="false"] { background:#FAEEDA; color:#633806; }
 :root[data-tema="escuro"] .chips.filtros .receber[aria-pressed="false"] { background:#14392F; color:#9FE1CB; }
 :root[data-tema="escuro"] .chips.filtros .pagar[aria-pressed="false"] { background:#43320F; color:#FAC775; }
+
+/* telas do código no alto: o teclado do celular ocupa a parte de baixo */
+#tela > .centro.alto { align-items:flex-start; padding-top:calc(20px + env(safe-area-inset-top)); padding-bottom:45vh; }
+.ligacao.contorno { border:1px solid var(--traco); border-radius:12px; padding:8px 0; width:100%; }
