@@ -9,7 +9,7 @@ import * as ano from "./anual_telas.js";
 import { patrimonio } from "./anual.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "5.2";
+const VERSAO = "5.3";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -235,12 +235,11 @@ function investimentosEPatrimonio() {
     grupos.set(classe, r.centavos((grupos.get(classe) || 0) + saldoAplicacao(dados, a["Aplicação"], fim)));
   }
   const investido = r.centavos(p.aplicacoes + p.aReceber);
-  const linhas = [["Contas", p.contas, "#8a938e"], ["Investimentos", investido, "var(--botao)"], ["Dívidas", -p.dividas, "var(--sai)"]];
-  const maior = Math.max(...linhas.map(l => Math.abs(l[1])), 1);
+  const linhas = [["Contas", p.contas], ["Investimentos", investido], ["Dívidas", -p.dividas]];
   return rosca("Investimentos", [...grupos].sort((a, b) => b[1] - a[1]), "Nenhum investimento.")
-    + `<div class="folha patrimonio"><b>Patrimônio</b>${linhas.map(([nome, v, cor]) =>
-      `<div class="linha"><span>${nome}</span><span class="${v < 0 ? "sai" : ""}">${dinheiro(v)}</span></div><i style="width:${Math.abs(v) / maior * 100}%;background:${cor}"></i>`).join("")}
-      <div class="linha forte"><span>Patrimônio líquido</span><span class="${p.total < 0 ? "sai" : ""}">${dinheiro(p.total)}</span></div></div>`;
+    + `<div class="folha patrimonio"><b>Patrimônio</b>${linhas.map(([nome, v]) =>
+      `<div class="linha"><span>${nome}</span><span class="${v < 0 ? "sai" : ""}">${dinheiro(v)}</span></div>`).join("")}
+      <p>Patrimônio líquido<b class="${p.total < 0 ? "sai" : ""}">${dinheiro(p.total)}</b></p></div>`;
 }
 
 function graficos() {

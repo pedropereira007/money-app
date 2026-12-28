@@ -34,7 +34,7 @@ progress::-webkit-progress-bar { background:var(--traco); }
 progress::-webkit-progress-value { background:currentColor; }
 .rosca { display:flex; gap:12px; align-items:center; margin-top:8px; }
 .rosca svg { width:118px; height:118px; flex:none; stroke-linecap:butt; }
-.rosca text { font-size:5px; fill:var(--texto); stroke:none; }
+.rosca text { font-size:4.2px; fill:var(--texto); stroke:none; }
 .rosca ul { list-style:none; flex:1; min-width:0; font-size:12px; }
 .rosca li { display:flex; align-items:center; gap:6px; padding:2px 0; }
 .rosca li span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -227,5 +227,7 @@ summary { padding:8px 0; color:var(--botao); cursor:pointer; }
 .roleta button { display:block; width:100%; height:40px; scroll-snap-align:start; font-size:17px; color:var(--leve); }
 .roleta button.meio { color:var(--texto); font-weight:600; }
 
-.patrimonio .linha { padding:2px 0; font-size:13px; }
-.patrimonio i { display:block; height:5px; border-radius:3px; margin-bottom:3px; }
+.patrimonio .linha { padding:3px 0; font-size:13px; border-bottom:1px solid var(--traco); }
+.patrimonio p { text-align:center; font-size:12px; color:var(--leve); margin-top:5px; line-height:1.2; }
+.patrimonio p b { display:block; font-size:19px; color:var(--texto); }
+.patrimonio p b.sai { color:var(--sai); }
