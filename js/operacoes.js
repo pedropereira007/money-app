@@ -287,8 +287,11 @@ export function compraInteira(t, id) {
 }
 
 /** Refaz a compra com o novo total; o que está em fatura paga fica como está. */
-export function alterarCompra(t, id, { cartao, data, categoria, descricao, valor, parcelas, fatura, fixo = false }) {
+export function alterarCompra(t, id, { cartao, data, categoria, descricao, valor, parcelas, fatura, fixo = false, incluirPagas = false }) {
   const info = compraInteira(t, id);
+  // o dono foi avisado e quis mudar também o que está em fatura paga
+  if (incluirPagas) Object.assign(info, { abertas: [...info.pagas, ...info.abertas], pagas: [] });
+  const conferir = (mes, nome) => { if (!incluirPagas) exigirAberta(t, mes, nome); };
   cartao = cartaoDe(t, cartao)["Cartão"];
   categoria = categoriaDe(t, categoria, "Saída")["Categoria"];
   const total = lerValor(valor);
@@ -299,8 +302,8 @@ export function alterarCompra(t, id, { cartao, data, categoria, descricao, valor
     const novo = { "Cartão": cartao, "Data": data, "Categoria": categoria, "Descrição": String(descricao || "").trim(),
       "Valor": total, "Fatura": fatura, "Fixo": Boolean(fixo) };
     if (["Valor", "Cartão", "Fatura"].some(c => novo[c] !== unica[c])) {
-      exigirAberta(t, unica["Fatura"], unica["Cartão"]);
-      exigirAberta(t, novo["Fatura"], novo["Cartão"]);
+      conferir(unica["Fatura"], unica["Cartão"]);
+      conferir(novo["Fatura"], novo["Cartão"]);
     }
     return void Object.assign(unica, novo);
   }
@@ -319,7 +322,7 @@ export function alterarCompra(t, id, { cartao, data, categoria, descricao, valor
   const sairam = new Set([...antigas].filter(([n]) => !numeros.includes(n)).map(([, i]) => i));
   numeros.forEach((n, ordem) => {
     const mes = mesMais(fatura, n - primeira);
-    exigirAberta(t, mes, cartao);
+    conferir(mes, cartao);
     const campos = { "Fatura": mes, "Cartão": cartao, "Data": data, "Categoria": categoria,
       "Descrição": String(descricao || "").trim(), "Valor": valores[ordem], "Parcela": parcelas > 1 ? n : null,
       "Parcelas": parcelas > 1 ? parcelas : null, "Grupo": parcelas > 1 ? grupo : null, "Fixo": Boolean(fixo) && parcelas === 1 };
@@ -327,6 +330,19 @@ export function alterarCompra(t, id, { cartao, data, categoria, descricao, valor
     else t["Cartão Compras"].push({ "ID": novoId(t, "Cartão Compras"), ...campos });
   });
   t["Cartão Compras"] = t["Cartão Compras"].filter(o => !sairam.has(o["ID"]));
+}
+
+/** Muda só uma parcela, como ao tocar nela no computador. */
+export function alterarParcela(t, id, { cartao, data, categoria, descricao, valor, fatura, fixo = false }) {
+  const r = achar(t, "Cartão Compras", id);
+  const novo = { "Cartão": cartaoDe(t, cartao)["Cartão"], "Data": data, "Fatura": fatura, "Fixo": Boolean(fixo),
+    "Categoria": categoriaDe(t, categoria, "Saída")["Categoria"], "Descrição": String(descricao || "").trim(), "Valor": lerValor(valor) };
+  if (!novo["Valor"]) erro("O valor não pode ser zero.");
+  if (["Valor", "Cartão", "Fatura"].some(c => novo[c] !== r[c])) {
+    exigirAberta(t, r["Fatura"], r["Cartão"]);
+    exigirAberta(t, novo["Fatura"], novo["Cartão"]);
+  }
+  Object.assign(r, novo);
 }
 
 export function proximasParcelas(t, id) {

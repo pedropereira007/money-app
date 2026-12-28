@@ -5,7 +5,7 @@ import { montarBackup } from "./backup.js";
 import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 
-const VERSAO = "3.1";
+const VERSAO = "3.2";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -368,7 +368,12 @@ function pintar() {
   }
   mostrar((aba === "inicio" ? inicio() : mais()) + barra());
   ligarBarra();
-  if (aba === "inicio") botaoDeLancar();
+  if (aba === "inicio") {
+    botaoDeLancar();
+    // a folga (que faz rolar) só entra quando o + ficaria em cima da última linha
+    const lista = $(".proximos .rola");
+    lista.classList.toggle("folga", lista.lastElementChild.getBoundingClientRect().bottom > $("#novo").getBoundingClientRect().top);
+  }
   if (aba === "inicio") {
     $("#antes").addEventListener("click", () => { mes = r.mesMais(mes, -1); desenhar(); });
     $("#depois").addEventListener("click", () => { mes = r.mesMais(mes, 1); desenhar(); });

@@ -143,3 +143,15 @@ main.fixa > section { flex:none; }
 main.fixa > section.proximos { flex:0 1 auto; min-height:104px; display:flex; flex-direction:column; }
 .proximos .rola { min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
 .proximos .rola { padding-right:6px; }
+
+.topo #lapis svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+/* a lista vai até perto da barra e o + passa por cima; a folga no fim deixa a última linha rolar acima dele */
+#tela > main.fixa { padding-bottom:0; }
+.proximos .rola.folga { padding-bottom:52px; }
+
+/* situação de cada linha: verde com visto para o que já foi, amarelo para o que falta */
+.selo { display:block; width:fit-content; margin:2px 0 0 auto; padding:0 6px; border-radius:6px; font-size:11px; font-style:normal; }
+.selo.feito { background:#E1F5EE; color:#085041; }
+.selo.falta { background:#FAEEDA; color:#633806; }
+:root[data-tema="escuro"] .selo.feito { background:#14392F; color:#9FE1CB; }
+:root[data-tema="escuro"] .selo.falta { background:#43320F; color:#FAC775; }

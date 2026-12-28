@@ -10,7 +10,10 @@ export const ligar = contexto => { app = contexto; };
 const $ = s => app.tela.querySelector(s);
 const todos = s => [...app.tela.querySelectorAll(s)];
 const dataBR = d => d ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "Escolher";
-const topo = titulo => `<header class="topo"><button id="voltar" aria-label="Voltar">‹</button>${titulo}<span></span></header>`;
+const topo = (titulo, direita = "<span></span>") => `<header class="topo"><button id="voltar" aria-label="Voltar">‹</button>${titulo}${direita}</header>`;
+const LAPIS = '<button id="lapis" aria-label="Editar a compra toda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"/></svg></button>';
+// "Desp. Lazer" vira "Lazer" na linha de baixo
+const curta = c => app.seguro(String(c || "").replace(/^(Desp|Rec)\.\s*/, ""));
 const linhaValor = v => `<span class="${v < 0 ? "sai" : "entra"}">${app.dinheiro(v)}</span>`;
 
 // ---------------------------------------------------------------- peças: calendário e listas
@@ -65,7 +68,7 @@ const campoData = (id, rotulo, data) => `<div class="campo"><label>${rotulo}</la
 const escolha = (id, rotulo, opcoes, atual, vazio = "") => `<div class="campo"><label for="${id}">${rotulo}</label><select id="${id}">
   ${vazio ? `<option value="">${vazio}</option>` : ""}${opcoes.map(x => `<option ${x === atual ? "selected" : ""}>${app.seguro(x)}</option>`).join("")}</select></div>`;
 const texto = (id, rotulo, valor, extra = "") => `<div class="campo"><label for="${id}">${rotulo}</label><input id="${id}" type="text" autocomplete="off" value="${app.seguro(valor)}" ${extra}></div>`;
-const campoValor = valor => `<div class="campo valor"><label for="valor">Valor</label><input id="valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${valor}"></div>`;
+const campoValor = (valor, rotulo = "Valor") => `<div class="campo valor"><label for="valor">${rotulo}</label><input id="valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${valor}"></div>`;
 const numero = v => v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "";
 const contas = () => r.contas(app.dados);
 const aplicacoes = () => app.dados["Aplicações"].map(a => a["Aplicação"]);
@@ -93,19 +96,22 @@ export function lancar(estado) {
     f.parcelas ||= 1;
     const sugerida = f.cartao ? o.faturaSugerida(app.dados, f.cartao, f.data) : r.mesDe(f.data);
     const fatura = f.fatura || sugerida;
-    const meses = [...new Set([fatura, ...[-1, 0, 1, 2, 3].map(n => r.mesMais(sugerida, n))])].sort();
-    corpo = campoValor(f.valor) + campoData("data", "Data da compra", f.data)
+    const meses = [...new Set([fatura, ...[-1, 0, 1, 2, 3].map(n => r.mesMais(sugerida, n)),
+      ...(estado.id ? [-3, -2, -1, 1, 2, 3].map(n => r.mesMais(fatura, n)) : [])])].sort();
+    const info = estado.id ? o.compraInteira(app.dados, estado.id) : null;
+    const pagas = estado.toda && info.pagas.length ? `<p class="aviso">Já paga: parcela ${info.pagas.map(x => x["Parcela"] || 1).join(", ")}. Se salvar, ela também muda.</p>` : "";
+    corpo = pagas + campoValor(f.valor, estado.toda ? "Valor total" : "Valor") + campoData("data", "Data da compra", f.data)
       + escolha("cartao", "Cartão", cartoes, f.cartao)
-      + `<div class="campo"><label for="fatura">Fatura</label><select id="fatura">${meses.map(m =>
+      + `<div class="campo"><label for="fatura">${estado.toda && info.parcelas > 1 ? `Fatura da parcela ${info.primeira}` : "Fatura"}</label><select id="fatura">${meses.map(m =>
           `<option value="${m}" ${m === fatura ? "selected" : ""}>${app.nomeDoMes(m)}</option>`).join("")}</select></div>`
-      + `<div class="campo"><label for="parcelas">Parcelas</label><select id="parcelas">${Array.from({ length: 48 }, (_, i) =>
-          `<option ${i + 1 === Number(f.parcelas) ? "selected" : ""}>${i + 1}</option>`).join("")}</select></div><p class="leve" id="frase"></p>`
+      + (estado.id && !estado.toda ? "" : `<div class="campo"><label for="parcelas">Parcelas</label><select id="parcelas">${Array.from({ length: 48 }, (_, i) =>
+          `<option ${i + 1 === Number(f.parcelas) ? "selected" : ""}>${i + 1}</option>`).join("")}</select></div><p class="leve" id="frase"></p>`)
       + `<div class="campo"><label>Categoria</label><button type="button" id="categoria">${app.seguro(f.categoria || "Escolher")}</button></div>`
       + texto("descricao", "Descrição", f.descricao)
       + `<label class="linha">É um estorno<input type="checkbox" id="estorno" ${f.estorno ? "checked" : ""}></label>`
       + (estado.id ? `<label class="linha">Repete todo mês<input type="checkbox" id="fixo" ${f.fixo ? "checked" : ""}></label>` : "")
       + `<p class="aviso" role="alert"></p><button class="principal" id="salvar">Salvar</button>
-      ${estado.id ? '<button class="ligacao sai" id="apagar">Excluir compra</button>' : '<button class="ligacao" id="outro">Salvar e lançar outro</button>'}`;
+      ${!estado.id ? '<button class="ligacao" id="outro">Salvar e lançar outro</button>' : estado.toda ? "" : '<button class="ligacao sai" id="apagar">Excluir</button>'}`;
   } else {
     corpo = campoValor(f.valor) + campoData("data", "Data", f.data);
     if (doLancamento) {
@@ -126,7 +132,9 @@ export function lancar(estado) {
     corpo += `<p class="aviso" role="alert"></p><button class="principal" id="salvar">Salvar</button>
       ${estado.id ? "" : '<button class="ligacao" id="outro">Salvar e lançar outro</button>'}`;
   }
-  app.tela.innerHTML = `${topo(estado.id ? "Alterar" : "Lançar")}<main><section class="quadro formulario">
+  const parcela = estado.tipo === "Cartão" && estado.id && !estado.toda ? app.dados["Cartão Compras"].find(x => x["ID"] === estado.id) : null;
+  const titulo = !estado.id ? "Lançar" : estado.toda ? "Compra toda" : parcela?.["Parcelas"] > 1 ? `Parcela ${parcela["Parcela"]} de ${parcela["Parcelas"]}` : "Alterar";
+  app.tela.innerHTML = `${topo(titulo, parcela ? LAPIS : undefined)}<main><section class="quadro formulario">
     ${estado.id ? "" : `<div class="tipos">${TIPOS.map(t => `<button type="button" data-tipo="${t}" aria-pressed="${t === estado.tipo}">${t}</button>`).join("")}</div>`}
     ${corpo}</section></main>`;
 
@@ -159,7 +167,8 @@ export function lancar(estado) {
     const c = { ...f, tipo };
     if (estado.tipo === "Cartão") {
       const compra = { ...c, valor: f.estorno ? -Math.abs(o.lerValor(f.valor)) : o.lerValor(f.valor), fatura: f.fatura };
-      return estado.id ? o.alterarCompra(t, estado.id, compra) : o.comprar(t, compra);
+      if (!estado.id) return o.comprar(t, compra);
+      return estado.toda ? o.alterarCompra(t, estado.id, compra) : o.alterarParcela(t, estado.id, compra);
     }
     if (estado.tipo === "Transf.") return o.transferir(t, c);
     if (estado.tipo === "Aplicação") return o.movimentarAplicacao(t, { ...c, tipo: f.movimento });
@@ -168,7 +177,20 @@ export function lancar(estado) {
     // dízimo à mão vira extra na linha do mês: não há o que confirmar aqui
     if (f.paguei && !(tipo === "Saída" && o.eDizimo(c.categoria))) o.confirmar(t, id, { data: f.data, conta: f.conta, forma: f.forma });
   };
-  $("#salvar")?.addEventListener("click", () => { guardar(); tentar(acao); });
+  $("#salvar")?.addEventListener("click", () => {
+    guardar();
+    if (estado.toda && o.compraInteira(app.dados, estado.id).pagas.length) {
+      if (!confirm("Há parcela já paga. Mudar também altera a fatura paga: se o valor dela aumentar, a diferença volta a ficar a pagar; o que você já pagou continua registrado. Mudar mesmo assim?")) return;
+      f.incluirPagas = true;
+    }
+    tentar(acao);
+  });
+  $("#lapis")?.addEventListener("click", () => {
+    const info = o.compraInteira(app.dados, estado.id);
+    Object.assign(f, { valor: numero(Math.abs(info.total)), estorno: info.total < 0, fatura: info.fatura, parcelas: info.parcelas });
+    estado.toda = true;
+    redesenhar();
+  });
   $("#outro")?.addEventListener("click", () => {
     guardar();
     tentar(acao, () => { Object.assign(f, { valor: "", descricao: "", categoria: "", parcelas: 1, estorno: false }); redesenhar(); });
@@ -208,7 +230,7 @@ export function cartao(estado) {
       ${falta ? '<button class="principal" id="pagar">Pagar fatura</button>' : ""}
       ${pago ? '<button class="ligacao meio largo" id="desfazer">Desfazer pagamento</button>' : ""}</section>
     <section class="quadro"><b>${itens.length} ${itens.length === 1 ? "compra" : "compras"}</b>${itens.map(c => `<button class="registro" data-compra="${c["ID"]}">
-      ${icone(c["Categoria"])}<span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${app.diaMes(c["Data"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
+      ${icone(c["Categoria"])}<span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${app.diaMes(c["Data"])} · ${curta(c["Categoria"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
       <span>${app.dinheiro(c["Valor"])}</span></button>`).join("") || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>
     ${orcado.length ? `<section class="quadro"><b>Por categoria</b><p class="leve">Gasto de orçado. Toque para mudar o orçado.</p>${orcado.map(l => `<button class="registro" data-orcar="${app.seguro(l.categoria)}">
       ${icone(l.categoria)}<span>${app.seguro(l.categoria)}</span><span class="${l.orcado && l.saldo < 0 ? "sai" : ""}">${app.dinheiro(l.realizado)}${l.orcado ? " de " + app.dinheiro(l.orcado) : ""}</span></button>`).join("")}</section>` : ""}</main>`;
@@ -221,11 +243,11 @@ export function cartao(estado) {
       app.salvar(x => o.desfazerFatura(x, mes, nome)).then(app.redesenhar, e => alert(e.message));
   });
   todos("[data-compra]").forEach(b => b.addEventListener("click", () => {
-    const id = Number(b.dataset.compra), info = o.compraInteira(app.dados, id);
+    const id = Number(b.dataset.compra);
     const c = app.dados["Cartão Compras"].find(x => x["ID"] === id);
     app.ir({ nome: "lancar", tipo: "Cartão", id, f: {
-      valor: numero(Math.abs(info.total)), estorno: info.total < 0, data: c["Data"], cartao: c["Cartão"], fatura: info.fatura,
-      faturaEscolhida: true, parcelas: info.parcelas, categoria: c["Categoria"], descricao: c["Descrição"], fixo: c["Fixo"] } });
+      valor: numero(Math.abs(c["Valor"])), estorno: c["Valor"] < 0, data: c["Data"], cartao: c["Cartão"], fatura: c["Fatura"],
+      faturaEscolhida: true, parcelas: 1, categoria: c["Categoria"], descricao: c["Descrição"], fixo: c["Fixo"] } });
   }));
   todos("[data-orcar]").forEach(b => b.addEventListener("click", () => orcar(mes, b.dataset.orcar)));
 }
@@ -312,7 +334,7 @@ export function movimentos(estado) {
     <section class="quadro"><div class="dois centro2"><div>Entradas<b class="entra">${app.dinheiro(entrou)}</b></div><div>Saídas<b class="sai">${app.dinheiro(saiu)}</b></div></div>
     <div class="chips">${["Todos", "A receber", "A pagar"].map(x => `<button data-filtro="${x}" aria-pressed="${x === filtro}">${x}</button>`).join("")}</div></section>
     <section class="quadro">${linhas.length ? linhas.map(x => `<button class="registro" ${x.id ? `data-id="${x.id}"` : `data-fatura="${app.seguro(x.cartao)}"`}>
-      ${icone(x.categoria, x.id ? "" : "cartao")}<span>${app.seguro(x.nome)}<small>${x.data ? app.diaMes(x.data) + " · " : ""}${x.situacao}</small></span>${linhaValor(x.valor)}</button>`).join("")
+      ${icone(x.categoria, x.id ? "" : "cartao")}<span>${app.seguro(x.nome)}<small>${[x.data ? app.diaMes(x.data) : "", curta(x.categoria)].filter(Boolean).join(" · ")}</small></span><span class="direita">${linhaValor(x.valor)}<em class="selo ${x.feito ? "feito" : "falta"}">${x.feito ? "✓ " : ""}${x.situacao[0].toUpperCase() + x.situacao.slice(1)}</em></span></button>`).join("")
       : '<p class="leve">Nada aqui neste mês.</p>'}</section></main>`;
   $("#antes").addEventListener("click", () => app.mudarMes(-1));
   $("#depois").addEventListener("click", () => app.mudarMes(1));
