@@ -272,9 +272,9 @@ export function cartao(estado) {
   const nome = estado.cartao;
   const todasDoCartao = r.compras(t, mes).filter(c => r.semAcento(c["Cartão"]) === r.semAcento(nome));
   const categorias = todasDoCartao.map(c => c["Categoria"]);
-  const escolhida = categorias.includes(estado.categoria) ? estado.categoria : "", ordem = estado.ordem || "Data";
+  const escolhidas = (estado.categorias || []).filter(x => categorias.includes(x)), ordem = estado.ordem || "Data";
   const recentes = (a, b) => (b["Data"] || "").localeCompare(a["Data"] || "") || b["ID"] - a["ID"];
-  const itens = todasDoCartao.filter(c => !escolhida || c["Categoria"] === escolhida).sort(
+  const itens = todasDoCartao.filter(c => !escolhidas.length || escolhidas.includes(c["Categoria"])).sort(
     ordem === "Nome" ? (a, b) => r.semAcento(a["Descrição"] || a["Categoria"]).localeCompare(r.semAcento(b["Descrição"] || b["Categoria"])) || recentes(a, b)
       : ordem === "Valor" ? (a, b) => Math.abs(b["Valor"]) - Math.abs(a["Valor"]) || recentes(a, b) : recentes);
   const total = r.totalFatura(t, mes, nome), falta = r.faltaNaFatura(t, mes, nome), paga = o.faturaPaga(t, mes, nome);
@@ -293,8 +293,8 @@ export function cartao(estado) {
       ${pago ? '<button class="ligacao meio largo" id="desfazer">Desfazer pagamento</button>' : ""}
       ${nome ? '<button class="ligacao contorno" id="conferir">Conferir fatura</button>' : ""}</section>
     ${nome ? `<div class="vistas">${[["compras", "Compras"], ["orcamento", "Orçamento"]].map(([v, rotulo]) => `<button data-vista="${v}" aria-pressed="${v === vista}">${rotulo}</button>`).join("")}</div>` : ""}
-    ${vista === "orcamento" ? quadroDoOrcamento(orcado) : `<section class="quadro"><div class="ordem">${camposDeLista(categorias, escolhida, ordem)}</div>
-      <div class="linha forte"><span>${itens.length} ${itens.length === 1 ? "compra" : "compras"}</span>${escolhida ? `<span>${app.dinheiro(r.centavos(itens.reduce((s, c) => s + c["Valor"], 0)))}</span>` : ""}</div>${itens.map(c => `<button class="registro" data-compra="${c["ID"]}" data-soma="${c["Valor"]}">
+    ${vista === "orcamento" ? quadroDoOrcamento(orcado) : `<section class="quadro"><div class="ordem">${camposDeLista(categorias, escolhidas, ordem)}</div>
+      <div class="linha forte"><span>${itens.length} ${itens.length === 1 ? "compra" : "compras"}</span>${escolhidas.length ? `<span>${app.dinheiro(r.centavos(itens.reduce((s, c) => s + c["Valor"], 0)))}</span>` : ""}</div>${itens.map(c => `<button class="registro" data-compra="${c["ID"]}" data-soma="${c["Valor"]}">
       ${icone(c["Categoria"])}<span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${etiqueta(c["Categoria"])}${app.diaMes(c["Data"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
       <span>${app.dinheiro(c["Valor"])}</span></button>`).join("") || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>`}</main>`;
   todos("[data-vista]").forEach(b => b.addEventListener("click", () => { estado.vista = b.dataset.vista; app.redesenhar(); }));
@@ -309,7 +309,7 @@ export function cartao(estado) {
   $("#conferir")?.addEventListener("click", () => app.ir({ nome: "conferir", cartao: nome, fatura: mes }));
   todos("[data-orcar]").forEach(b => b.addEventListener("click", () => orcar(mes, b.dataset.orcar)));
   $("#orcar-nova")?.addEventListener("click", () => listaDeCategorias("Saída", c => orcar(mes, c)));
-  if (vista === "compras") ligarSoma(`cartao ${mes} ${nome} ${escolhida}`);
+  if (vista === "compras") ligarSoma(`cartao ${mes} ${nome} ${escolhidas}`);
   ligarCamposDeLista(estado);
 }
 
@@ -612,21 +612,40 @@ function etiqueta(nome) {
   const grupo = (app.dados["Categorias"].find(c => r.semAcento(c["Categoria"]) === r.semAcento(nome)) || {})["Grupo"] || "";
   return `<em class="cat">${app.seguro(grupo && r.semAcento(grupo) !== r.semAcento(semPrefixo(nome)) ? `${grupo} · ${semPrefixo(nome)}` : semPrefixo(nome))}</em>`;
 }
-/** Os dois campos de escolha. A categoria abre uma lista do app: a do iPhone quebrava os nomes em duas linhas. */
-let categoriasDaTela = [], categoriaMarcada = "";
-function camposDeLista(categorias, escolhida, ordem) {
+/** Os dois campos de escolha. A categoria abre uma caixinha do app (a do iPhone não deixa diminuir a letra),
+ *  onde dá para marcar várias. */
+let categoriasDaTela = [], categoriasMarcadas = [];
+function camposDeLista(categorias, escolhidas, ordem) {
   categoriasDaTela = [...new Set(categorias.filter(Boolean))].sort((a, b) => r.semAcento(semPrefixo(a)).localeCompare(r.semAcento(semPrefixo(b))));
-  categoriaMarcada = escolhida;
-  return `<button type="button" id="categoria" aria-haspopup="dialog"><span>${app.seguro(escolhida ? semPrefixo(escolhida) : "Categoria: todas")}</span><i>▾</i></button>
+  categoriasMarcadas = escolhidas;
+  const texto = !escolhidas.length ? "Categoria: todas" : escolhidas.length === 1 ? semPrefixo(escolhidas[0]) : `${escolhidas.length} categorias`;
+  return `<button type="button" id="categoria" aria-haspopup="true"><span>${app.seguro(texto)}</span><i>▾</i></button>
     <select id="ordem" aria-label="Ordenar">${["Data", "Nome", "Valor"].map(x => `<option value="${x}" ${x === ordem ? "selected" : ""}>Por ${x.toLowerCase()}</option>`).join("")}</select>`;
+}
+function abrirCategorias(estado, rolagem = 0) {
+  const campo = $("#categoria").getBoundingClientRect(), fundo = document.createElement("div");
+  // o que sobra abaixo do campo, sem passar por cima do menu; se for pouco, a caixinha sobe
+  const altura = Math.max(220, window.innerHeight - campo.bottom - 90);
+  const topo = Math.min(campo.bottom + 4, window.innerHeight - 90 - altura);
+  fundo.className = "fundo solto";
+  fundo.innerHTML = `<div class="caixa escolhas" role="group" aria-label="Categorias" style="top:${topo}px;left:${campo.left}px;max-height:${altura}px">${["", ...categoriasDaTela].map(x =>
+    `<button type="button" data-categoria="${app.seguro(x)}" aria-pressed="${x ? categoriasMarcadas.includes(x) : !categoriasMarcadas.length}">${app.seguro(x ? semPrefixo(x) : "Todas")}</button>`).join("")}</div>`;
+  app.tela.append(fundo);
+  const caixa = fundo.firstElementChild;
+  caixa.scrollTop = rolagem;
+  fundo.addEventListener("click", e => {
+    if (e.target === fundo) return fundo.remove();
+    const nome = e.target.closest("[data-categoria]")?.dataset.categoria;
+    if (nome === undefined) return;
+    estado.categorias = !nome ? [] : categoriasMarcadas.includes(nome) ? categoriasMarcadas.filter(x => x !== nome) : [...categoriasMarcadas, nome];
+    const onde = caixa.scrollTop;
+    app.redesenhar();                 // a lista atrás já filtra; a caixinha volta no mesmo ponto
+    abrirCategorias(estado, onde);
+  });
 }
 function ligarCamposDeLista(estado) {
   $("#ordem")?.addEventListener("change", e => { estado.ordem = e.target.value; app.redesenhar(); });
-  $("#categoria")?.addEventListener("click", () => {
-    const fundo = folha(`<b>Categoria</b><div class="escolhas">${["", ...categoriasDaTela].map(x =>
-      `<button type="button" data-categoria="${app.seguro(x)}" aria-pressed="${x === categoriaMarcada}">${app.seguro(x ? semPrefixo(x) : "Todas")}</button>`).join("")}</div>`);
-    fundo.querySelectorAll("[data-categoria]").forEach(b => b.addEventListener("click", () => { estado.categoria = b.dataset.categoria; fundo.remove(); app.redesenhar(); }));
-  });
+  $("#categoria")?.addEventListener("click", () => abrirCategorias(estado));
 }
 
 // ---------------------------------------------------------------- movimentos do mês
@@ -650,8 +669,8 @@ export function movimentos(estado) {
   else if (filtro === "Confirmados") linhas = linhas.filter(x => x.feito);
   else if (filtro !== "Todos") linhas = linhas.filter(x => !x.feito && entra(x) === (filtro === "A receber"));
   const categorias = linhas.map(x => x.categoria);
-  const escolhida = categorias.includes(estado.categoria) ? estado.categoria : "";
-  if (escolhida) linhas = linhas.filter(x => x.categoria === escolhida);
+  const escolhidas = (estado.categorias || []).filter(x => categorias.includes(x));
+  if (escolhidas.length) linhas = linhas.filter(x => escolhidas.includes(x.categoria));
   const somaDaCategoria = r.centavos(linhas.reduce((s, x) => s + x.valor, 0));
   const ordem = estado.ordem || "Data", porData = (a, b) => (a.data || "9").localeCompare(b.data || "9");
   linhas.sort(ordem === "Nome" ? (a, b) => r.semAcento(a.nome).localeCompare(r.semAcento(b.nome)) || porData(a, b)
@@ -661,8 +680,8 @@ export function movimentos(estado) {
       `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x} <b>${app.dinheiro(v)}</b></button>`).join("")}</div>
     <div class="chips filtros">${[["Todos", "", ""], ["A receber", "receber", r.resumo(t, mes).receber], ["A pagar", "pagar", r.resumo(t, mes).pagar], ["Confirmados", "", ""]].map(([x, cor, v]) =>
       `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x}${cor ? ` <b>${app.dinheiro(v)}</b>` : ""}</button>`).join("")}</div></section>
-    <section class="quadro"><div class="ordem">${camposDeLista(categorias, escolhida, ordem)}</div>
-    ${escolhida ? `<div class="linha forte"><span>${linhas.length} ${linhas.length === 1 ? "lançamento" : "lançamentos"}</span><span class="${somaDaCategoria < 0 ? "sai" : "entra"}">${app.dinheiro(somaDaCategoria)}</span></div>` : ""}
+    <section class="quadro"><div class="ordem">${camposDeLista(categorias, escolhidas, ordem)}</div>
+    ${escolhidas.length ? `<div class="linha forte"><span>${linhas.length} ${linhas.length === 1 ? "lançamento" : "lançamentos"}</span><span class="${somaDaCategoria < 0 ? "sai" : "entra"}">${app.dinheiro(somaDaCategoria)}</span></div>` : ""}
     ${linhas.length ? linhas.map(x => `<button class="registro" data-soma="${x.valor}" ${x.id ? `data-id="${x.id}"` : `data-fatura="${app.seguro(x.cartao)}"`}>
       ${icone(x.categoria, x.id ? "" : "cartao")}<span>${app.seguro(x.nome)}<small>${etiqueta(x.categoria)}${x.data ? app.diaMes(x.data) : ""}</small></span><span class="direita">${linhaValor(x.valor)}${x.previsto == null ? "" : `<span class="previsto">previsto ${app.dinheiro(x.previsto)}</span>`}<em class="selo ${x.feito ? "feito" : "falta"}">${x.feito ? "✓ " : ""}${x.situacao[0].toUpperCase() + x.situacao.slice(1)}</em></span></button>`).join("")
       : '<p class="leve">Nada aqui neste mês.</p>'}</section></main>`;
@@ -672,7 +691,7 @@ export function movimentos(estado) {
   todos("[data-fatura]").forEach(b => b.addEventListener("click", () => app.abrirCartao(b.dataset.fatura)));
   $("#buscar").addEventListener("click", () => app.ir({ nome: "busca" }));
   ligarCamposDeLista(estado);
-  ligarSoma(`lista ${mes} ${filtro} ${escolhida}`);
+  ligarSoma(`lista ${mes} ${filtro} ${escolhidas}`);
 }
 
 // ---------------------------------------------------------------- extrato

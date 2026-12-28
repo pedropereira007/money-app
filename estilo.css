@@ -348,9 +348,13 @@ main.somando { padding-bottom:110px; }
 .ordem #categoria { display:flex; justify-content:space-between; gap:6px; flex:1; min-width:0; max-width:62%; margin-right:auto; padding:5px 9px; border:1px solid var(--traco); border-radius:8px; font-size:13px; color:var(--texto); }
 .ordem #categoria span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ordem #categoria i { font-style:normal; }
-.escolhas button { display:flex; justify-content:space-between; width:100%; min-height:40px; align-items:center; border-bottom:1px solid var(--traco); font-size:14px; text-align:left; white-space:nowrap; }
-.escolhas button[aria-pressed="true"] { font-weight:600; color:var(--entra); }
-.escolhas button[aria-pressed="true"]::after { content:"✓"; }
+.fundo.solto { display:block; background:transparent; }
+.caixa { position:fixed; width:max-content; min-width:200px; max-width:calc(100vw - 40px); overflow-y:auto; overscroll-behavior:contain; background:var(--quadro); border:1px solid var(--traco); border-radius:14px; box-shadow:0 8px 28px #0005; padding:2px 12px; }
+.escolhas button { display:flex; align-items:center; width:100%; min-height:38px; border-bottom:1px solid var(--traco); font-size:14px; text-align:left; white-space:nowrap; }
+.escolhas button:last-child { border-bottom:0; }
+.escolhas button::before { content:""; flex:none; width:20px; }
+.escolhas button[aria-pressed="true"] { font-weight:600; }
+.escolhas button[aria-pressed="true"]::before { content:"✓"; color:var(--entra); }
 .ordem select { font-size:16px; }
 .cat { display:inline-block; font-style:normal; font-size:11px; font-weight:600; color:var(--entra); background:#0e6b5c1f; border-radius:6px; padding:1px 7px; margin:3px 6px 0 0; }
 .registro .direita .previsto { display:block; font-size:11px; color:var(--leve); }
