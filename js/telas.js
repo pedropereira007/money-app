@@ -86,8 +86,26 @@ export function lancar(estado) {
   const doLancamento = estado.tipo === "Despesa" || estado.tipo === "Receita";
 
   let corpo;
-  if (estado.tipo === "Cartão") corpo = '<p class="leve">Lançar no cartão vem na próxima parte.</p>';
-  else {
+  if (estado.tipo === "Cartão") {
+    const cartoes = app.dados["Cartões"].map(c => c["Cartão"]);
+    if (!cartoes.includes(f.cartao)) f.cartao = cartoes[0] || "";
+    f.parcelas ||= 1;
+    const sugerida = f.cartao ? o.faturaSugerida(app.dados, f.cartao, f.data) : r.mesDe(f.data);
+    const fatura = f.fatura || sugerida;
+    const meses = [...new Set([fatura, ...[-1, 0, 1, 2, 3].map(n => r.mesMais(sugerida, n))])].sort();
+    corpo = campoValor(f.valor) + campoData("data", "Data da compra", f.data)
+      + escolha("cartao", "Cartão", cartoes, f.cartao)
+      + `<div class="campo"><label for="fatura">Fatura</label><select id="fatura">${meses.map(m =>
+          `<option value="${m}" ${m === fatura ? "selected" : ""}>${app.nomeDoMes(m)}</option>`).join("")}</select></div>`
+      + `<div class="campo"><label for="parcelas">Parcelas</label><select id="parcelas">${Array.from({ length: 48 }, (_, i) =>
+          `<option ${i + 1 === Number(f.parcelas) ? "selected" : ""}>${i + 1}</option>`).join("")}</select></div><p class="leve" id="frase"></p>`
+      + `<div class="campo"><label>Categoria</label><button type="button" id="categoria">${app.seguro(f.categoria || "Escolher")}</button></div>`
+      + texto("descricao", "Descrição", f.descricao)
+      + `<label class="linha">É um estorno<input type="checkbox" id="estorno" ${f.estorno ? "checked" : ""}></label>`
+      + (estado.id ? `<label class="linha">Repete todo mês<input type="checkbox" id="fixo" ${f.fixo ? "checked" : ""}></label>` : "")
+      + `<p class="aviso" role="alert"></p><button class="principal" id="salvar">Salvar</button>
+      ${estado.id ? '<button class="ligacao sai" id="apagar">Excluir compra</button>' : '<button class="ligacao" id="outro">Salvar e lançar outro</button>'}`;
+  } else {
     corpo = campoValor(f.valor) + campoData("data", "Data", f.data);
     if (doLancamento) {
       if (meses.length > 1) corpo += `<div class="campo"><label>Entra no mês de</label><button type="button" id="mes">${app.nomeDoMes(f.mes)} ⇄</button></div>`;
@@ -111,18 +129,37 @@ export function lancar(estado) {
     ${estado.id ? "" : `<div class="tipos">${TIPOS.map(t => `<button type="button" data-tipo="${t}" aria-pressed="${t === estado.tipo}">${t}</button>`).join("")}</div>`}
     ${corpo}</section></main>`;
 
-  const guardar = () => todos(".formulario input, .formulario select").forEach(c => { f[c.id] = c.value; });
-  const redesenhar = () => lancar(estado);
+  const guardar = () => todos(".formulario input, .formulario select").forEach(c => { f[c.id] = c.type === "checkbox" ? c.checked : c.value; });
+  // a fatura acompanha a data e o cartão até o dono escolher outra
+  $("#fatura")?.addEventListener("change", () => { f.faturaEscolhida = true; });
+  ["#cartao"].forEach(s => $(s)?.addEventListener("change", () => { guardar(); if (!f.faturaEscolhida) f.fatura = ""; app.redesenhar(); }));
+  const frase = () => {
+    const p = $("#frase");
+    if (!p) return;
+    try {
+      const v = o.dividir(o.lerValor($("#valor").value), Number($("#parcelas").value));
+      const n = x => app.dinheiro(x);
+      p.textContent = v.length === 1 ? "" : v[0] === v[1] ? `${v.length} de ${n(v[0])}` : `1 de ${n(v[0])} e ${v.length - 1} de ${n(v[1])}`;
+    } catch { p.textContent = ""; }
+  };
+  $("#parcelas")?.addEventListener("change", frase);
+  if (estado.tipo === "Cartão") $("#valor")?.addEventListener("input", frase);
+  frase();
+  const redesenhar = () => app.redesenhar();
   $("#voltar").addEventListener("click", app.voltar);
   todos("[data-tipo]").forEach(b => b.addEventListener("click", () => { guardar(); estado.tipo = b.dataset.tipo; f.categoria = ""; redesenhar(); }));
   todos("[data-paguei]").forEach(b => b.addEventListener("click", () => { guardar(); f.paguei = b.dataset.paguei === "1"; redesenhar(); }));
-  $("#data")?.addEventListener("click", () => { guardar(); calendario(f.data, d => { f.data = d; redesenhar(); }); });
+  $("#data")?.addEventListener("click", () => { guardar(); calendario(f.data, d => { f.data = d; if (!f.faturaEscolhida) f.fatura = ""; redesenhar(); }); });
   $("#mes")?.addEventListener("click", () => { guardar(); f.mes = meses.find(m => m !== f.mes); redesenhar(); });
-  $("#categoria")?.addEventListener("click", () => { guardar(); listaDeCategorias(tipo, c => { f.categoria = c; redesenhar(); }); });
+  $("#categoria")?.addEventListener("click", () => { guardar(); listaDeCategorias(estado.tipo === "Cartão" ? "Saída" : tipo, c => { f.categoria = c; redesenhar(); }); });
   $("#movimento")?.addEventListener("change", () => { guardar(); redesenhar(); });
 
   const acao = t => {
     const c = { ...f, tipo };
+    if (estado.tipo === "Cartão") {
+      const compra = { ...c, valor: f.estorno ? -Math.abs(o.lerValor(f.valor)) : o.lerValor(f.valor), fatura: f.fatura };
+      return estado.id ? o.alterarCompra(t, estado.id, compra) : o.comprar(t, compra);
+    }
     if (estado.tipo === "Transf.") return o.transferir(t, c);
     if (estado.tipo === "Aplicação") return o.movimentarAplicacao(t, { ...c, tipo: f.movimento });
     if (estado.id) return o.alterar(t, estado.id, c);
@@ -133,8 +170,87 @@ export function lancar(estado) {
   $("#salvar")?.addEventListener("click", () => { guardar(); tentar(acao); });
   $("#outro")?.addEventListener("click", () => {
     guardar();
-    tentar(acao, () => { Object.assign(f, { valor: "", descricao: "", categoria: "" }); redesenhar(); });
+    tentar(acao, () => { Object.assign(f, { valor: "", descricao: "", categoria: "", parcelas: 1, estorno: false }); redesenhar(); });
   });
+  $("#apagar")?.addEventListener("click", () => excluirCompra(estado.id));
+}
+
+function excluirCompra(id) {
+  const apagar = async proximas => {
+    try { await app.salvar(t => o.excluirCompra(t, id, proximas)); app.voltar(); }
+    catch (e) { $(".aviso").textContent = e.message; }
+  };
+  const proximas = o.proximasParcelas(app.dados, id).length;
+  if (!proximas) { if (confirm("Excluir esta compra?")) apagar(false); return; }
+  const fundo = folha(`<b>Excluir parcela</b><p class="leve">Há ${proximas} parcela(s) depois desta.</p>
+    <button class="principal" data-q="0">Só esta</button><button class="principal" data-q="1">Esta e as próximas</button>`);
+  fundo.querySelectorAll("[data-q]").forEach(b => b.addEventListener("click", () => { fundo.remove(); apagar(b.dataset.q === "1"); }));
+}
+
+// ---------------------------------------------------------------- cartão: fatura do mês
+export function cartao(estado) {
+  const t = app.dados, mes = app.mes, cartoes = t["Cartões"].map(c => c["Cartão"]);
+  if (!cartoes.includes(estado.cartao)) estado.cartao = r.faturasDoMes(t, mes).find(c => cartoes.includes(c)) || cartoes[0];
+  const nome = estado.cartao;
+  const itens = r.compras(t, mes).filter(c => r.semAcento(c["Cartão"]) === r.semAcento(nome))
+    .sort((a, b) => (b["Data"] || "").localeCompare(a["Data"] || "") || b["ID"] - a["ID"]);
+  const total = r.totalFatura(t, mes, nome), falta = r.faltaNaFatura(t, mes, nome), paga = o.faturaPaga(t, mes, nome);
+  const pago = t["Faturas"].some(x => x["Fatura"] === mes && r.semAcento(x["Cartão"]) === r.semAcento(nome));
+  const [fecha, vence] = nome ? o.datasDaFatura(t, nome, mes) : [];
+  const orcado = r.orcamento(t, mes).sort((a, b) => Math.max(b.realizado, b.orcado) - Math.max(a.realizado, a.orcado));
+  app.tela.innerHTML = `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${app.nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header><main>
+    <section class="quadro">${cartoes.length > 1 ? `<div class="chips rolar">${cartoes.map(c => `<button data-cartao="${app.seguro(c)}" aria-pressed="${c === nome}">${app.seguro(c)}</button>`).join("")}</div>` : ""}
+      <p class="leve meio">${app.seguro(nome || "Nenhum cartão")} · fatura ${paga ? "paga" : total ? "aberta" : "sem compras"}</p>
+      <p class="grande meio">${app.dinheiro(total)}</p>
+      <p class="leve meio">${fecha ? "Fecha " + app.diaMes(fecha) : ""}${vence ? " · Vence " + app.diaMes(vence) : ""}</p>
+      ${pago && falta ? `<p class="leve meio">Falta pagar ${app.dinheiro(falta)}</p>` : ""}
+      ${falta ? '<button class="principal" id="pagar">Pagar fatura</button>' : ""}
+      ${pago ? '<button class="ligacao meio largo" id="desfazer">Desfazer pagamento</button>' : ""}</section>
+    <section class="quadro"><b>${itens.length} ${itens.length === 1 ? "compra" : "compras"}</b>${itens.map(c => `<button class="registro" data-compra="${c["ID"]}">
+      <span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${app.diaMes(c["Data"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
+      <span>${app.dinheiro(c["Valor"])}</span></button>`).join("") || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>
+    ${orcado.length ? `<section class="quadro"><b>Por categoria</b><p class="leve">Gasto de orçado. Toque para mudar o orçado.</p>${orcado.map(l => `<button class="registro" data-orcar="${app.seguro(l.categoria)}">
+      <span>${app.seguro(l.categoria)}</span><span class="${l.orcado && l.saldo < 0 ? "sai" : ""}">${app.dinheiro(l.realizado)}${l.orcado ? " de " + app.dinheiro(l.orcado) : ""}</span></button>`).join("")}</section>` : ""}</main>`;
+  $("#antes").addEventListener("click", () => app.mudarMes(-1));
+  $("#depois").addEventListener("click", () => app.mudarMes(1));
+  todos("[data-cartao]").forEach(b => b.addEventListener("click", () => { estado.cartao = b.dataset.cartao; app.redesenhar(); }));
+  $("#pagar")?.addEventListener("click", () => app.ir({ nome: "pagar", cartao: nome, fatura: mes }));
+  $("#desfazer")?.addEventListener("click", () => {
+    if (confirm("Desfazer o pagamento desta fatura? O saldo da conta volta."))
+      app.salvar(x => o.desfazerFatura(x, mes, nome)).then(app.redesenhar, e => alert(e.message));
+  });
+  todos("[data-compra]").forEach(b => b.addEventListener("click", () => {
+    const id = Number(b.dataset.compra), info = o.compraInteira(app.dados, id);
+    const c = app.dados["Cartão Compras"].find(x => x["ID"] === id);
+    app.ir({ nome: "lancar", tipo: "Cartão", id, f: {
+      valor: numero(Math.abs(info.total)), estorno: info.total < 0, data: c["Data"], cartao: c["Cartão"], fatura: info.fatura,
+      faturaEscolhida: true, parcelas: info.parcelas, categoria: c["Categoria"], descricao: c["Descrição"], fixo: c["Fixo"] } });
+  }));
+  todos("[data-orcar]").forEach(b => b.addEventListener("click", () => orcar(mes, b.dataset.orcar)));
+}
+
+function orcar(mes, categoria) {
+  const atual = r.orcamento(app.dados, mes).find(l => l.categoria === categoria)?.orcado || 0;
+  const fundo = folha(`<b>${app.seguro(categoria)}</b><div class="campo"><label for="orcado">Orçado no mês</label>
+    <input id="orcado" type="text" inputmode="decimal" autocomplete="off" value="${numero(atual)}"></div>
+    <p class="leve" id="erro">Vazio ou zero tira o orçado.</p><button class="principal" id="gravar">Guardar</button>`);
+  fundo.querySelector("#gravar").addEventListener("click", async () => {
+    try { await app.salvar(t => o.definirOrcado(t, mes, categoria, fundo.querySelector("#orcado").value)); fundo.remove(); app.redesenhar(); }
+    catch (e) { fundo.querySelector("#erro").textContent = e.message; }
+  });
+}
+
+export function pagar(estado) {
+  const falta = r.faltaNaFatura(app.dados, estado.fatura, estado.cartao);
+  const f = estado.f ??= { valor: numero(falta), data: app.hoje(), conta: "" };
+  app.tela.innerHTML = `${topo("Pagar fatura")}<main><section class="quadro formulario">
+    <b>${app.seguro(estado.cartao)} · ${app.nomeDoMes(estado.fatura)}</b><p class="leve">Falta ${app.dinheiro(falta)}</p>
+    ${campoValor(f.valor)}${campoData("data", "Data do pagamento", f.data)}${escolha("conta", "Conta", contas(), f.conta, "Escolher")}
+    <p class="aviso" role="alert"></p><button class="principal" id="confirmar">Confirmar pagamento</button></section></main>`;
+  const guardar = () => todos(".formulario input, .formulario select").forEach(c => { f[c.id] = c.value; });
+  $("#voltar").addEventListener("click", app.voltar);
+  $("#data").addEventListener("click", () => { guardar(); calendario(f.data, d => { f.data = d; app.redesenhar(); }); });
+  $("#confirmar").addEventListener("click", () => { guardar(); tentar(t => o.pagarFatura(t, estado.fatura, { ...f, cartao: estado.cartao })); });
 }
 
 // ---------------------------------------------------------------- um lançamento: confirmar, desfazer, alterar, excluir
@@ -161,7 +277,7 @@ export function detalhe(estado) {
 
   const guardar = () => todos(".formulario input, .formulario select").forEach(c => { f[c.id] = c.value; });
   $("#voltar").addEventListener("click", app.voltar);
-  $("#data")?.addEventListener("click", () => { guardar(); calendario(f.data, d => { f.data = d; detalhe(estado); }); });
+  $("#data")?.addEventListener("click", () => { guardar(); calendario(f.data, d => { f.data = d; app.redesenhar(); }); });
   $("#confirmar")?.addEventListener("click", () => { guardar(); tentar(t => o.confirmar(t, linha["ID"], f)); });
   $("#desfazer")?.addEventListener("click", () => { if (confirm("Desfazer? O saldo da conta volta.")) tentar(t => o.desfazer(t, linha["ID"])); });
   $("#excluir")?.addEventListener("click", () => {
@@ -187,20 +303,21 @@ export function movimentos(estado) {
   }));
   for (const cartao of r.faturasDoMes(t, mes)) {
     const falta = r.faltaNaFatura(t, mes, cartao), total = r.totalFatura(t, mes, cartao);
-    linhas.push({ data: null, nome: `Fatura ${cartao}`, valor: -(falta || total), feito: !falta, situacao: falta ? "a pagar" : "paga" });
+    linhas.push({ cartao, data: null, nome: `Fatura ${cartao}`, valor: -(falta || total), feito: !falta, situacao: falta ? "a pagar" : "paga" });
   }
   if (filtro !== "Todos") linhas = linhas.filter(x => !x.feito && (x.valor > 0) === (filtro === "A receber"));
   linhas.sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
   app.tela.innerHTML = `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${app.nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header><main>
     <section class="quadro"><div class="dois centro2"><div>Entradas<b class="entra">${app.dinheiro(entrou)}</b></div><div>Saídas<b class="sai">${app.dinheiro(saiu)}</b></div></div>
     <div class="chips">${["Todos", "A receber", "A pagar"].map(x => `<button data-filtro="${x}" aria-pressed="${x === filtro}">${x}</button>`).join("")}</div></section>
-    <section class="quadro">${linhas.length ? linhas.map(x => `<button class="registro" ${x.id ? `data-id="${x.id}"` : ""}>
+    <section class="quadro">${linhas.length ? linhas.map(x => `<button class="registro" ${x.id ? `data-id="${x.id}"` : `data-fatura="${app.seguro(x.cartao)}"`}>
       <span>${app.seguro(x.nome)}<small>${x.data ? app.diaMes(x.data) + " · " : ""}${x.situacao}</small></span>${linhaValor(x.valor)}</button>`).join("")
       : '<p class="leve">Nada aqui neste mês.</p>'}</section></main>`;
   $("#antes").addEventListener("click", () => app.mudarMes(-1));
   $("#depois").addEventListener("click", () => app.mudarMes(1));
-  todos("[data-filtro]").forEach(b => b.addEventListener("click", () => { estado.filtro = b.dataset.filtro; movimentos(estado); }));
+  todos("[data-filtro]").forEach(b => b.addEventListener("click", () => { estado.filtro = b.dataset.filtro; app.redesenhar(); }));
   todos("[data-id]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "detalhe", id: Number(b.dataset.id) })));
+  todos("[data-fatura]").forEach(b => b.addEventListener("click", () => app.abrirCartao(b.dataset.fatura)));
 }
 
 // ---------------------------------------------------------------- extrato
@@ -217,16 +334,16 @@ export function extrato(estado) {
       <span class="direita">${linhaValor(m.valor)}<small>${app.dinheiro(m.saldo)}</small></span></button>`).join("")
       : '<p class="leve">Sem movimentos neste mês.</p>'}</section></main>`;
   $("#voltar").addEventListener("click", app.voltar);
-  $("#antes").addEventListener("click", () => { estado.mes = r.mesMais(mes, -1); extrato(estado); });
-  $("#depois").addEventListener("click", () => { estado.mes = r.mesMais(mes, 1); extrato(estado); });
-  todos("[data-conta]").forEach(b => b.addEventListener("click", () => { estado.conta = b.dataset.conta; extrato(estado); }));
-  $("#ajustar")?.addEventListener("click", () => ajuste(conta, () => extrato(estado)));
+  $("#antes").addEventListener("click", () => { estado.mes = r.mesMais(mes, -1); app.redesenhar(); });
+  $("#depois").addEventListener("click", () => { estado.mes = r.mesMais(mes, 1); app.redesenhar(); });
+  todos("[data-conta]").forEach(b => b.addEventListener("click", () => { estado.conta = b.dataset.conta; app.redesenhar(); }));
+  $("#ajustar")?.addEventListener("click", () => ajuste(conta, app.redesenhar));
   todos("[data-i]").forEach(b => b.addEventListener("click", () => {
     const [aba, chave] = linhas[Number(b.dataset.i)].origem;
     if (aba === "Lançamentos") return app.ir({ nome: "detalhe", id: chave });
     const nomes = { "Transferências": "esta transferência", "Ajustes de Saldo": "este ajuste de saldo", "Mov Aplicações": "este movimento da aplicação" };
-    if (!nomes[aba]) return alert("Fatura e reembolso são mexidos pelas telas deles, que vêm depois.");
-    if (confirm(`Excluir ${nomes[aba]}?`)) app.salvar(x => o.excluirRegistro(x, aba, chave)).then(() => extrato(estado), e => alert(e.message));
+    if (!nomes[aba]) return alert(aba === "Faturas" ? "Para desfazer o pagamento, use a aba Cartão no mês da fatura." : "Reembolso é mexido por uma tela que vem depois.");
+    if (confirm(`Excluir ${nomes[aba]}?`)) app.salvar(x => o.excluirRegistro(x, aba, chave)).then(app.redesenhar, e => alert(e.message));
   }));
 }
 

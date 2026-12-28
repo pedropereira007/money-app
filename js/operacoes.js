@@ -1,6 +1,6 @@
 // O que muda os dados. Mesmas regras do banco.py do computador.
 // Cada função trabalha numa cópia (mudar), e só grava se tudo der certo.
-import { semAcento, centavos, mesDe, mesMais, diaNoMes, saldo, movimentos } from "./regras.js";
+import { semAcento, centavos, mesDe, mesMais, diaNoMes, saldo, movimentos, compras, totalFatura, faltaNaFatura } from "./regras.js";
 
 export const FORMAS = ["Pix", "Boleto", "Débito", "Dinheiro", "Outro"];
 const erro = m => { throw new Error(m); };
@@ -227,4 +227,136 @@ export function extrato(t, contas, mes) {
   const linhas = todos.filter(m => m.data >= inicio && m.data <= fim)
     .map(m => ({ ...m, saldo: (atual = centavos(atual + m.valor)) }));
   return { linhas, fim: atual };
+}
+
+// ---- cartão
+const mesmo = (a, b) => semAcento(a) === semAcento(b);
+export const cartaoDe = (t, nome) => t["Cartões"].find(c => mesmo(c["Cartão"], nome)) || erro("Escolha o cartão.");
+const pagamentos = (t, fatura, cartao) => t["Faturas"].filter(r => r["Fatura"] === fatura && mesmo(r["Cartão"], cartao) && r["Valor pago"] !== null);
+export const faturaPaga = (t, fatura, cartao) => pagamentos(t, fatura, cartao).length > 0 && !faltaNaFatura(t, fatura, cartao);
+const exigirAberta = (t, fatura, cartao) => {
+  if (faturaPaga(t, fatura, cartao)) erro(`A fatura ${fatura.slice(5)}/${fatura.slice(0, 4)} do ${cartao} está paga. Desfaça o pagamento antes.`);
+};
+
+/** Até o dia do fechamento entra na fatura do mês; depois, na seguinte. */
+export function faturaSugerida(t, cartao, data) {
+  const dia = cartaoDe(t, cartao)["Fechamento (dia)"], mes = mesDe(data);
+  return !dia || data <= diaNoMes(mes, dia) ? mes : mesMais(mes, 1);
+}
+export function datasDaFatura(t, cartao, fatura) {
+  const c = cartaoDe(t, cartao), fecha = c["Fechamento (dia)"], vence = c["Vencimento (dia)"];
+  return [fecha ? diaNoMes(fatura, fecha) : null,
+    vence ? diaNoMes(mesMais(fatura, fecha && vence <= fecha ? 1 : 0), vence) : null];
+}
+
+const inteiroDeParcelas = n => /^\d+$/.test(String(n)) && n >= 1 && n <= 48 ? Number(n) : erro("As parcelas vão de 1 a 48.");
+const novoGrupo = t => t["Cartão Compras"].reduce((m, r) => Math.max(m, r["Grupo"] || 0), 0) + 1;
+
+/** Divide em centavos; a primeira leva a sobra. */
+export function dividir(total, parcelas) {
+  const inteiro = Math.round(Math.abs(total) * 100), cada = Math.floor(inteiro / parcelas), sinal = total < 0 ? -1 : 1;
+  if (!cada) erro("Valor pequeno demais para tantas parcelas.");
+  return Array.from({ length: parcelas }, (_, n) => sinal * (cada + (n === 0 ? inteiro - cada * parcelas : 0)) / 100);
+}
+
+export function comprar(t, { cartao, data, categoria, descricao, valor, parcelas = 1, fatura }) {
+  cartao = cartaoDe(t, cartao)["Cartão"];
+  const c = categoriaDe(t, categoria, "Saída"), total = lerValor(valor);
+  if (!total) erro("O valor não pode ser zero.");
+  parcelas = inteiroDeParcelas(parcelas);
+  const valores = dividir(total, parcelas), primeira = fatura || faturaSugerida(t, cartao, data);
+  const grupo = parcelas > 1 ? novoGrupo(t) : null;
+  valores.forEach((v, n) => {
+    const mes = mesMais(primeira, n);
+    exigirAberta(t, mes, cartao);
+    t["Cartão Compras"].push({ "ID": novoId(t, "Cartão Compras"), "Fatura": mes, "Cartão": cartao, "Data": data,
+      "Categoria": c["Categoria"], "Descrição": String(descricao || "").trim(), "Valor": v,
+      "Parcela": n + 1, "Parcelas": parcelas, "Grupo": grupo, "Fixo": Boolean(c["Fixo"]) && parcelas === 1 });
+  });
+}
+
+/** As parcelas da mesma compra. */
+export function compraInteira(t, id) {
+  const r = achar(t, "Cartão Compras", id);
+  const linhas = (r["Grupo"] ? t["Cartão Compras"].filter(o => o["Grupo"] === r["Grupo"]) : [r])
+    .slice().sort((a, b) => (a["Parcela"] || 1) - (b["Parcela"] || 1));
+  const pagas = linhas.filter(o => faturaPaga(t, o["Fatura"], o["Cartão"]));
+  return { pagas, abertas: linhas.filter(o => !pagas.includes(o)),
+    total: centavos(linhas.reduce((s, o) => s + o["Valor"], 0)), primeira: linhas[0]["Parcela"] || 1,
+    fatura: linhas[0]["Fatura"], parcelas: Math.max(...linhas.map(o => o["Parcela"] || 1)) };
+}
+
+/** Refaz a compra com o novo total; o que está em fatura paga fica como está. */
+export function alterarCompra(t, id, { cartao, data, categoria, descricao, valor, parcelas, fatura, fixo = false }) {
+  const info = compraInteira(t, id);
+  cartao = cartaoDe(t, cartao)["Cartão"];
+  categoria = categoriaDe(t, categoria, "Saída")["Categoria"];
+  const total = lerValor(valor);
+  if (!total) erro("O valor não pode ser zero.");
+  parcelas = inteiroDeParcelas(parcelas);
+  const unica = achar(t, "Cartão Compras", id);
+  if (parcelas === 1 && info.parcelas === 1 && info.pagas.length + info.abertas.length === 1) {
+    const novo = { "Cartão": cartao, "Data": data, "Categoria": categoria, "Descrição": String(descricao || "").trim(),
+      "Valor": total, "Fatura": fatura, "Fixo": Boolean(fixo) };
+    if (["Valor", "Cartão", "Fatura"].some(c => novo[c] !== unica[c])) {
+      exigirAberta(t, unica["Fatura"], unica["Cartão"]);
+      exigirAberta(t, novo["Fatura"], novo["Cartão"]);
+    }
+    return void Object.assign(unica, novo);
+  }
+  const primeira = info.primeira, pagas = new Set(info.pagas.map(o => o["Parcela"] || 1));
+  const minimo = Math.max(primeira, ...pagas);
+  if (parcelas < minimo) erro(`Já existe a parcela ${minimo} paga; a quantidade não pode ser menor.`);
+  const numeros = [];
+  for (let n = primeira; n <= parcelas; n++) if (!pagas.has(n)) numeros.push(n);
+  if (!numeros.length) erro("Todas as parcelas já estão pagas. Desfaça o pagamento antes.");
+  const pago = info.pagas.reduce((s, o) => s + Math.round(o["Valor"] * 100), 0), resto = Math.round(total * 100) - pago;
+  if (pagas.size && (!resto || (resto > 0) !== (total > 0))) erro("O total precisa ser maior que o já pago.");
+  const valores = dividir(resto / 100, numeros.length);
+  const antigas = new Map(info.abertas.map(o => [o["Parcela"] || 1, o["ID"]]));
+  let grupo = achar(t, "Cartão Compras", id)["Grupo"];
+  if (parcelas > 1 && !grupo) grupo = novoGrupo(t);
+  const sairam = new Set([...antigas].filter(([n]) => !numeros.includes(n)).map(([, i]) => i));
+  numeros.forEach((n, ordem) => {
+    const mes = mesMais(fatura, n - primeira);
+    exigirAberta(t, mes, cartao);
+    const campos = { "Fatura": mes, "Cartão": cartao, "Data": data, "Categoria": categoria,
+      "Descrição": String(descricao || "").trim(), "Valor": valores[ordem], "Parcela": parcelas > 1 ? n : null,
+      "Parcelas": parcelas > 1 ? parcelas : null, "Grupo": parcelas > 1 ? grupo : null, "Fixo": Boolean(fixo) && parcelas === 1 };
+    if (antigas.has(n)) Object.assign(achar(t, "Cartão Compras", antigas.get(n)), campos);
+    else t["Cartão Compras"].push({ "ID": novoId(t, "Cartão Compras"), ...campos });
+  });
+  t["Cartão Compras"] = t["Cartão Compras"].filter(o => !sairam.has(o["ID"]));
+}
+
+export function proximasParcelas(t, id) {
+  const r = achar(t, "Cartão Compras", id);
+  return r["Grupo"] ? t["Cartão Compras"].filter(o => o["Grupo"] === r["Grupo"] && (o["Parcela"] || 0) > (r["Parcela"] || 0)) : [];
+}
+
+export function excluirCompra(t, id, proximas = false) {
+  const ids = new Set([id, ...(proximas ? proximasParcelas(t, id).map(o => o["ID"]) : [])]);
+  for (const i of ids) { const r = achar(t, "Cartão Compras", i); exigirAberta(t, r["Fatura"], r["Cartão"]); }
+  t["Cartão Compras"] = t["Cartão Compras"].filter(r => !ids.has(r["ID"]));
+}
+
+export function pagarFatura(t, fatura, { cartao, conta, data, valor }) {
+  cartao = cartaoDe(t, cartao)["Cartão"];
+  if (faturaPaga(t, fatura, cartao)) erro("Essa fatura já está paga.");
+  const v = valor === "" || valor == null ? faltaNaFatura(t, fatura, cartao) : lerValor(valor);
+  if (v <= 0) erro("O valor precisa ser maior que zero.");
+  t["Faturas"].push({ "Fatura": fatura, "Cartão": cartao, "Valor pago": v, "Data pagamento": data, "Conta": contaDe(t, conta) });
+}
+
+export function desfazerFatura(t, fatura, cartao) {
+  t["Faturas"] = t["Faturas"].filter(r => !(r["Fatura"] === fatura && mesmo(r["Cartão"], cartao)));
+}
+
+/** Um orçamento por categoria, para todos os cartões juntos. Zero tira. */
+export function definirOrcado(t, mes, categoria, valor) {
+  categoria = categoriaDe(t, categoria, "Saída")["Categoria"];
+  const v = lerValor(valor || 0);
+  if (v < 0) erro("O orçado não pode ser negativo.");
+  t["Cartão Orçamento"] = t["Cartão Orçamento"].filter(r => !(r["Mês"] === mes && mesmo(r["Categoria"], categoria)));
+  if (v) t["Cartão Orçamento"].push({ "Mês": mes, "Categoria": categoria, "Orçado": v });
 }

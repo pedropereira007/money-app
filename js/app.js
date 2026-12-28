@@ -5,13 +5,14 @@ import { montarBackup } from "./backup.js";
 import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 
-const VERSAO = "2.1";
+const VERSAO = "3.0";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
 let dados = null, mes = null, aba = "inicio", pagina = 0, ultimoBackup = null, temCodigo = false, sub = null, mesDoBackup = "";
 const pilha = [];
 const listaEstado = { filtro: "Todos" };
+const cartaoEstado = {};
 
 const dinheiro = v => (v < 0 ? "− " : "") + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nomeDoMes = m => `${MESES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
@@ -282,7 +283,6 @@ function ir(nova, trocar = false) {
   if (!trocar) pilha.push(sub);
   sub = nova;
   desenhar();
-  scrollTo(0, 0);
 }
 function voltar() {
   sub = pilha.pop() || null;
@@ -290,7 +290,8 @@ function voltar() {
 }
 
 telas.ligar({
-  tela, dinheiro, seguro, diaMes, nomeDoMes, hoje, ir, voltar,
+  tela, dinheiro, seguro, diaMes, nomeDoMes, hoje, ir, voltar, redesenhar: () => desenhar(),
+  abrirCartao(nome) { cartaoEstado.cartao = nome; aba = "cartao"; sub = null; pilha.length = 0; desenhar(); },
   get dados() { return dados; },
   get mes() { return mes; },
   mudarMes(n) { mes = r.mesMais(mes, n); desenhar(); },
@@ -337,7 +338,17 @@ function botaoDeLancar() {
   tela.append(menu);
 }
 
+// só o meio da tela rola; ao redesenhar a mesma tela, a rolagem fica onde estava
+let telaAnterior = null;
 function desenhar() {
+  const rolagem = tela.querySelector("main")?.scrollTop || 0;
+  pintar();
+  const atual = sub || aba, meio = tela.querySelector("main");
+  if (meio && atual === telaAnterior) meio.scrollTop = rolagem;
+  telaAnterior = atual;
+}
+
+function pintar() {
   if (sub) {
     telas[sub.nome](sub);
     tela.insertAdjacentHTML("beforeend", barra());
@@ -349,9 +360,13 @@ function desenhar() {
     botaoDeLancar();
     return ligarBarra();
   }
-  const emBreve = `<header class="topo"><span></span>Cartão<span></span></header>
-    <main><section class="quadro"><p class="leve">Esta tela vem na próxima parte.</p></section></main>`;
-  mostrar((aba === "inicio" ? inicio() : aba === "mais" ? mais() : emBreve) + barra());
+  if (aba === "cartao") {
+    telas.cartao(cartaoEstado);
+    tela.insertAdjacentHTML("beforeend", barra());
+    botaoDeLancar();
+    return ligarBarra();
+  }
+  mostrar((aba === "inicio" ? inicio() : mais()) + barra());
   ligarBarra();
   if (aba === "inicio") botaoDeLancar();
   if (aba === "inicio") {
