@@ -11,7 +11,7 @@ import { patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "5.8";
+const VERSAO = "6.0";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -380,6 +380,24 @@ const contexto = {
     await gravar("dados", novos);
     dados = novos;
   },
+};
+// depois de excluir aparece o Desfazer; ele só vale se nada mais mudou
+contexto.excluir = async acao => {
+  const antes = dados;
+  await contexto.salvar(acao);
+  const depois = dados;
+  document.querySelector(".desfazer")?.remove();
+  const barraDeDesfazer = Object.assign(document.createElement("div"), { className: "desfazer" });
+  barraDeDesfazer.setAttribute("role", "status");
+  barraDeDesfazer.innerHTML = "<span>Excluído</span><button>Desfazer</button>";
+  barraDeDesfazer.querySelector("button").addEventListener("click", async () => {
+    barraDeDesfazer.remove();
+    if (dados !== depois) return alert("Não dá mais para desfazer: os dados já mudaram depois.");
+    try { await gravar("dados", antes); dados = antes; desenhar(); }
+    catch (e) { alert(e.message); }
+  });
+  document.body.append(barraDeDesfazer);
+  setTimeout(() => barraDeDesfazer.remove(), 8000);
 };
 telas.ligar(contexto);
 investir.ligar(contexto);

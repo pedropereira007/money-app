@@ -1,7 +1,8 @@
 // Visão anual, patrimônio e previsão. Mesmas regras do banco.py do computador (só leem os dados).
 import { semAcento, centavos, mesDe, mesMais, diaNoMes, contas, saldoTotal, compras, faturasDoMes, cartaoPorCategoria, resumo, emprestimo } from "./regras.js";
 import { eDizimo, faturaPaga } from "./operacoes.js";
-import { saldoAplicacao, saldoDevedor, saldoDivida, ultimoSaldo } from "./contratos.js";
+import { saldoAplicacao, saldoDevedor, saldoDivida, ultimoSaldo, classeDe } from "./contratos.js";
+import { CLASSES } from "./cadastros.js";
 
 const soma = (lista, f) => centavos(lista.reduce((s, x) => s + (f(x) || 0), 0));
 
@@ -22,6 +23,19 @@ export function valoresPorCategoria(t, meses) {
 }
 
 // ---- patrimônio
+/** Doze meses até o escolhido: o total de cada linha no fim do mês. Mês futuro mostra o de hoje. */
+export function historicoDeInvestimentos(t, mes, hoje) {
+  const atual = hoje.slice(0, 7);
+  return Array.from({ length: 12 }, (_, i) => mesMais(mes, i - 11)).map(m => {
+    const usado = m < atual ? m : atual, ate = usado === atual ? undefined : diaNoMes(usado, 31);
+    const linhas = CLASSES.map(classe => [classe, centavos(t["Aplicações"].filter(a => classeDe(t, a["Aplicação"]) === classe)
+      .reduce((s, a) => s + saldoAplicacao(t, a["Aplicação"], ate), 0))]);
+    linhas.push(["Capital a juros", centavos(t["Contratos"].filter(c => ate ? contratoValeEm(t, c, ate) : c["Situação"] !== "Renegociado")
+      .reduce((s, c) => s + saldoDevedor(t, c["ID"], ate), 0))]);
+    return { mes: m, linhas, total: centavos(linhas.reduce((s, l) => s + l[1], 0)) };
+  });
+}
+
 export function contratoValeEm(t, c, data) {
   const primeira = c["1ª parcela"];
   const inicio = c["Emprestado em"] || (primeira && diaNoMes(mesMais(mesDe(primeira), -1), Number(primeira.slice(8))));
@@ -131,4 +145,13 @@ export function previsao(t, hoje, meses = 6) {
   }
   saida.forEach((l, n) => { l.podeAplicar = Math.max(0, Math.min(...saida.slice(n).map(x => x.saldo))); });
   return saida;
+}
+
+/** O saldo de uma aplicação no fim de cada um dos 12 meses até o escolhido. */
+export function historicoDaAplicacao(t, nome, mes, hoje) {
+  const atual = hoje.slice(0, 7);
+  return Array.from({ length: 12 }, (_, i) => mesMais(mes, i - 11)).map(m => {
+    const usado = m < atual ? m : atual;
+    return { mes: m, total: saldoAplicacao(t, nome, usado === atual ? undefined : diaNoMes(usado, 31)) };
+  });
 }

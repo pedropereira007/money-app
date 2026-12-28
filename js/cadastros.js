@@ -1,6 +1,6 @@
 // Contas, cartões, categorias, aplicações e fechamento do mês. Mesmas regras do banco.py do computador.
-import { semAcento } from "./regras.js";
-import { lerValor, categoriaDe } from "./operacoes.js";
+import { semAcento, diaNoMes } from "./regras.js";
+import { lerValor, categoriaDe, janelaDoMes } from "./operacoes.js";
 import { aplicacaoDe } from "./contratos.js";
 
 export const CLASSES = ["Renda fixa", "Renda variável"];
@@ -68,7 +68,7 @@ export const categoria = (t, nome) => t["Categorias"].find(r => mesmo(r["Categor
 export const categoriaEmUso = (t, nome) => emUso(t, USOS_DE_CATEGORIA, nome);
 export const limiteDoGrupo = (t, grupo) => (t["Limites"].find(r => mesmo(r["Grupo"], grupo)) || {})["Limite"] || 0;
 
-function definirLimite(t, grupo, valor) {
+export function definirLimite(t, grupo, valor) {
   valor = lerValor(valor || "0");
   t["Limites"] = t["Limites"].filter(r => !mesmo(r["Grupo"], grupo));
   if (valor > 0) t["Limites"].push({ "Grupo": grupo, "Limite": valor });
@@ -133,4 +133,23 @@ export function definirFechamento(t, dia) {
   if (dia && (!/^\d+$/.test(dia) || +dia < 1 || +dia > 20)) erro("O dia de fechamento vai de 1 a 20.");
   t["Ajustes"] = t["Ajustes"].filter(r => !mesmo(r["Ajuste"], FECHAMENTO));
   if (dia) t["Ajustes"].push({ "Ajuste": FECHAMENTO, "Valor": String(+dia) });
+}
+
+// ---- para conferir
+export function semCategoria(t) {
+  const nomes = new Set(t["Categorias"].map(r => semAcento(r["Categoria"])));
+  return ["Lançamentos", "Cartão Compras"].flatMap(aba => t[aba].filter(r => !nomes.has(semAcento(r["Categoria"]))).map(r => [aba, r["ID"]]));
+}
+
+export function foraDoMes(t) {
+  return t["Lançamentos"].filter(r => {
+    if (!r["Data"]) return false;
+    const [de, ate] = janelaDoMes(t, r["Mês"]);
+    return r["Data"] < de || r["Data"] > ate;
+  });
+}
+
+/** Traz lançamentos antigos para o próprio mês, mantendo o dia. */
+export function ajustarDatas(t) {
+  for (const r of foraDoMes(t)) r["Data"] = diaNoMes(r["Mês"], Number(r["Data"].slice(8)));
 }

@@ -1,4 +1,5 @@
 // Visão anual (resumo, patrimônio, previsão) e cadastros.
+import { abrirCompra } from "./telas.js";
 import * as r from "./regras.js";
 import * as o from "./operacoes.js";
 import * as cad from "./cadastros.js";
@@ -149,13 +150,32 @@ const nomesDe = (aba, coluna) => app.dados[aba].map(x => x[coluna]);
 export function cadastros() {
   const t = app.dados, fecha = o.fechamento(t);
   const cartoes = t["Cartões"].map(c => `${c["Cartão"]} · fecha ${c["Fechamento (dia)"] || "—"}, vence ${c["Vencimento (dia)"] || "—"}`);
-  pintar("Cadastros", `<section class="quadro lista">
+  const sem = cad.semCategoria(t), fora = cad.foraDoMes(t);
+  const semNome = sem.slice(0, 20).map(([aba, id]) => {
+    const x = t[aba].find(y => y["ID"] === id);
+    return lista(`data-sem="${id}" data-aba-de="${aba}"`, `Sem categoria: ${app.seguro(x["Descrição"] || id)}`, app.seguro(x["Categoria"]));
+  });
+  const conferir = sem.length || fora.length ? `<section class="quadro lista conferir"><b>Para conferir</b>
+    ${fora.length ? `<p>${fora.length} lançamento(s) com data fora do mês</p><button class="principal" id="ajustar-datas">Ajustar datas</button>` : ""}${semNome.join("")}</section>` : "";
+  pintar("Cadastros", `${conferir}<section class="quadro lista">
     ${lista('data-ir="Contas"', "Contas", app.seguro(nomesDe("Contas", "Conta").join(", ")))}
     ${lista('data-ir="Cartões"', "Cartões", app.seguro(cartoes.join(" | ")))}
     ${lista('data-ir="Categorias"', "Categorias", `${t["Categorias"].length} categorias`)}
     ${lista('data-ir="Aplicações"', "Aplicações", `${t["Aplicações"].length} aplicações`)}
+    ${lista('id="limites"', "Limites por grupo", `${t["Limites"].length} com limite`)}
     ${lista('id="fechamento"', "Fechamento do mês", fecha ? `dia ${fecha} do mês seguinte` : "no último dia do mês")}</section>`);
   todos("[data-ir]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "listaDe", que: b.dataset.ir })));
+  $("#limites").addEventListener("click", () => app.ir({ nome: "limites" }));
+  $("#ajustar-datas")?.addEventListener("click", async () => {
+    if (!confirm("Trazer esses lançamentos para o próprio mês, mantendo o dia?")) return;
+    try { await app.salvar(x => cad.ajustarDatas(x)); app.redesenhar(); }
+    catch (e) { alert(e.message); }
+  });
+  todos("[data-sem]").forEach(b => b.addEventListener("click", () => {
+    const id = Number(b.dataset.sem);
+    if (b.dataset.abaDe === "Cartão Compras") abrirCompra(id);
+    else app.ir({ nome: "detalhe", id });
+  }));
   $("#fechamento").addEventListener("click", () => {
     const fundo = folha(`<b>Fechamento do mês</b><p class="leve">De 1 a 20 se o mês passa da virada. Vazio: acaba no último dia.</p>
       ${texto("dia", "Dia", fecha || "", 'inputmode="numeric"')}<p class="aviso" role="alert"></p><button class="principal" id="gravar">Guardar</button>`);
@@ -164,6 +184,25 @@ export function cadastros() {
       catch (e) { fundo.querySelector(".aviso").textContent = e.message; }
     });
   });
+}
+
+export function limites() {
+  const t = app.dados;
+  const grupos = [...new Set([...t["Categorias"].filter(c => c["Tipo"] === "Saída").map(c => c["Grupo"]), ...t["Limites"].map(l => l["Grupo"])].filter(Boolean))]
+    .sort((a, b) => r.semAcento(a).localeCompare(r.semAcento(b)));
+  pintar("Limites", `<section class="quadro lista"><b>Limite por mês de cada grupo</b>${grupos.map(g => {
+    const v = cad.limiteDoGrupo(t, g);
+    return `<button class="opcao" data-grupo="${app.seguro(g)}"><span>${app.seguro(g)}</span><i>${v ? app.dinheiro(v) : "sem limite"} ›</i></button>`;
+  }).join("")}</section>`);
+  todos("[data-grupo]").forEach(b => b.addEventListener("click", () => {
+    const g = b.dataset.grupo, v = cad.limiteDoGrupo(t, g);
+    const fundo = folha(`<b>${app.seguro(g)}</b>${texto("limite", "Limite por mês", v ? String(v).replace(".", ",") : "", 'inputmode="decimal"')}
+      <p class="leve">Vazio ou zero tira o limite.</p><p class="aviso" role="alert"></p><button class="principal" id="gravar">Guardar</button>`);
+    fundo.querySelector("#gravar").addEventListener("click", async () => {
+      try { await app.salvar(x => cad.definirLimite(x, g, fundo.querySelector("#limite").value)); fundo.remove(); app.redesenhar(); }
+      catch (e) { fundo.querySelector(".aviso").textContent = e.message; }
+    });
+  }));
 }
 
 export function listaDe(estado) {
@@ -219,8 +258,8 @@ export function cadastro(estado) {
     ${atual ? `<section class="quadro formulario">${emUso ? '<p class="leve">Essa categoria está em uso. Para excluir, escolha para onde vão os lançamentos.</p>'
       + escolha("destino", "Mover para", destinos, f.destino, "Escolher") : ""}<button class="item sai" id="excluir">Excluir ${singular}</button></section>` : ""}`);
   const guardar = () => todos(".formulario input, .formulario select").forEach(x => { f[x.id] = x.type === "checkbox" ? x.checked : x.value; });
-  const tentar = async (acao, voltas = 1) => {
-    try { await app.salvar(acao); while (voltas--) app.voltar(); }
+  const tentar = async (acao, voltas = 1, como = app.salvar) => {
+    try { await como(acao); while (voltas--) app.voltar(); }
     catch (e) { $(".aviso").textContent = e.message; $(".aviso").scrollIntoView({ block: "center" }); }
   };
   $("#tipo")?.addEventListener("change", () => { guardar(); app.redesenhar(); });
@@ -235,6 +274,6 @@ export function cadastro(estado) {
     guardar();
     if (!confirm(`Excluir ${atual}?`)) return;
     const excluir = { "Contas": cad.excluirConta, "Cartões": cad.excluirCartao, "Categorias": cad.excluirCategoria, "Aplicações": cad.excluirAplicacao }[que];
-    tentar(x => excluir(x, atual, f.destino));
+    tentar(x => excluir(x, atual, f.destino), 1, app.excluir);
   });
 }

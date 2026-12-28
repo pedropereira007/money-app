@@ -267,3 +267,12 @@ summary { padding:8px 0; color:var(--botao); cursor:pointer; }
 .avisos .alerta.amarelo { color:#a86f00; }
 .avisos > .alerta:last-child { border-bottom:0; }
 .avisos .ligacao { display:block; margin:6px auto 0; }
+
+.desfazer { position:fixed; left:12px; right:12px; bottom:calc(96px + env(safe-area-inset-bottom)); z-index:30; display:flex; justify-content:space-between; align-items:center; padding:10px 14px; border-radius:12px; background:#2b2b2b; color:#fff; box-shadow:0 4px 14px #0004; }
+.desfazer button { border:0; border-radius:8px; padding:7px 16px; background:var(--botao); color:#fff; font:inherit; font-weight:600; }
+#buscar svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+input.busca#termo { width:100%; box-sizing:border-box; }
+.evolucao svg { display:block; width:100%; height:auto; margin:8px 0 2px; }
+.evolucao polyline { fill:none; stroke:var(--botao); stroke-width:2.5; stroke-linejoin:round; }
+.ligacao.sai { color:var(--sai); }
+.conferir p { margin:6px 0; }

@@ -2,6 +2,7 @@
 import * as r from "./regras.js";
 import * as o from "./operacoes.js";
 import * as c from "./contratos.js";
+import { historicoDeInvestimentos, historicoDaAplicacao } from "./anual.js";
 import { folha, calendario, listaDeCategorias, campoData, escolha, texto, campoValor, numero, dataBR, topo } from "./telas.js";
 
 let app;
@@ -22,8 +23,8 @@ const ligarData = (f, campo = "data") => $(`#${campo}`)?.addEventListener("click
   guardar(f);
   calendario(f[campo], d => { f[campo] = d; app.redesenhar(); });
 });
-async function tentar(acao, depois = app.voltar) {
-  try { await app.salvar(acao); depois(); }
+async function tentar(acao, depois = app.voltar, como = app.salvar) {
+  try { await como(acao); depois(); }
   catch (e) {
     const aviso = app.tela.querySelector(".painel .aviso") || $(".aviso");
     if (!aviso) return alert(e.message);
@@ -32,6 +33,9 @@ async function tentar(acao, depois = app.voltar) {
   }
 }
 const perguntar = (pergunta, acao, depois = app.redesenhar) => { if (confirm(pergunta)) tentar(acao, depois); };
+
+// igual ao perguntar, mas com o Desfazer depois
+const apagar = (pergunta, acao, depois = app.redesenhar) => { if (confirm(pergunta)) tentar(acao, depois, app.excluir); };
 
 const taxaBR = v => String(v).replace(".", ",");
 const recebidas = lista => lista.filter(p => p.situacao === "Recebida" || p.situacao === "Recebida antes").length;
@@ -45,6 +49,22 @@ function resumoDoContrato(t, k) {
 // ---------------------------------------------------------------- tela principal
 const titulo = (nome, desenho, cor = "entra") => `<b class="titulo ${cor}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${desenho}"/></svg><span>${nome}</span></b>`;
 const total = (nome, v, cor = "") => `<div class="linha forte"><span>${nome}</span><span class="${cor}">${app.dinheiro(v)}</span></div>`;
+// a linha dos 12 meses, com o primeiro e o último mês embaixo
+function grafico(meses, rotulo) {
+  const valores = meses.map(m => m.total);
+  const menor = Math.min(...valores), folga = Math.max(...valores) - menor || 1;
+  const pontos = valores.map((v, i) => `${5 + i * 290 / 11},${90 - (v - menor) / folga * 75}`).join(" ");
+  const nome = m => app.nomeDoMes(m.mes);
+  return `<svg viewBox="0 0 300 100" role="img" aria-label="${rotulo}"><polyline points="${pontos}"/></svg>
+    <div class="linha leve"><span>${nome(meses[0])}</span><span>${nome(meses[11])}</span></div>`;
+}
+
+function evolucao(t) {
+  const meses = historicoDeInvestimentos(t, app.mes, app.hoje()), nome = m => app.nomeDoMes(m.mes);
+  return `<section class="quadro evolucao"><b>Evolução do total (12 meses)</b>${grafico(meses, "Total investido nos últimos 12 meses")}
+    ${[...meses].reverse().map(m => `<div class="registro"><span>${nome(m)}<small>${m.linhas.filter(l => l[1]).map(l => `${l[0]} ${app.dinheiro(l[1])}`).join(" · ")}</small></span><span class="direita">${app.dinheiro(m.total)}</span></div>`).join("")}</section>`;
+}
+
 export function investimentos() {
   const t = app.dados;
   const lista = t["Contratos"].map(k => ({ k, saldo: k["Situação"] === "Renegociado" ? 0 : c.saldoDevedor(t, k["ID"]) }));
@@ -66,7 +86,8 @@ export function investimentos() {
     <section class="quadro">${titulo("Dívidas", "M12 15V5M8 9l4-4 4 4M5 19h14", "sai")}${dividas.map(([d, v]) => linha(`data-divida="${d["ID"]}"`, d["Nome"], d["Situação"],
       v === null ? "sem saldo" : `<span class="sai">${app.dinheiro(d["Situação"] === "Quitada" ? 0 : v)}</span>`)).join("")
       || '<p class="leve">Nenhuma dívida cadastrada.</p>'}
-      ${total("Total devido", devido, "sai")}</section>`,
+      ${total("Total devido", devido, "sai")}</section>
+    ${evolucao(t)}`,
     '<button id="novo-item" aria-label="Novo">+</button>');
   todos("[data-contrato]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "contrato", id: Number(b.dataset.contrato) })));
   todos("[data-aplicacao]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "aplicacao", aplicacao: b.dataset.aplicacao })));
@@ -111,8 +132,8 @@ export function contrato(estado) {
   todos("[data-modo]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "capital", id, modo: b.dataset.modo })));
   $("#alterar")?.addEventListener("click", () => app.ir({ nome: "formContrato", id }));
   $("#renegociar")?.addEventListener("click", () => app.ir({ nome: "formContrato", id, renegociar: true }));
-  $("#excluir").addEventListener("click", () => perguntar("Excluir este contrato e as parcelas dele?", x => c.excluirContrato(x, id), app.voltar));
-  todos("[data-etapa]").forEach(b => b.addEventListener("click", () => perguntar("Excluir este passo? Se ele mexeu em conta, o saldo volta.", x => c.excluirEtapa(x, Number(b.dataset.etapa)))));
+  $("#excluir").addEventListener("click", () => apagar("Excluir este contrato e as parcelas dele?", x => c.excluirContrato(x, id), app.voltar));
+  todos("[data-etapa]").forEach(b => b.addEventListener("click", () => apagar("Excluir este passo? Se ele mexeu em conta, o saldo volta.", x => c.excluirEtapa(x, Number(b.dataset.etapa)))));
   todos("[data-capital]").forEach(b => b.addEventListener("click", () => perguntar("Desfazer esta devolução de capital?", x => c.desfazerCapital(x, Number(b.dataset.capital)))));
 }
 
@@ -212,6 +233,7 @@ export function aplicacao(estado) {
       ${campoValor(f.valor)}${campoData("data", "Data", f.data)}
       ${f.movimento === "Rendimento" ? "" : escolha("conta", "Conta", contas(), f.conta, "Escolher")}
       <p class="aviso" role="alert"></p><button class="principal" id="salvar">Salvar</button></section>
+    <section class="quadro evolucao"><b>Evolução do saldo (12 meses)</b>${grafico(historicoDaAplicacao(t, nome, app.mes, app.hoje()), "Saldo nos últimos 12 meses")}</section>
     <section class="quadro"><b>Movimentos</b>${movimentos.slice(0, 30).map(m => linha(`data-movimento="${m["ID"]}"`, m["Tipo"],
       `${dataBR(m["Data"])}${m["Conta"] ? " · " + app.seguro(m["Conta"]) : ""}`, app.dinheiro(m["Valor"]))).join("") || '<p class="leve">Nenhum movimento.</p>'}</section>`);
   ligarData(f);
@@ -221,7 +243,7 @@ export function aplicacao(estado) {
     tentar(x => o.movimentarAplicacao(x, { data: f.data, aplicacao: nome, tipo: f.movimento, valor: f.valor, conta: f.conta }),
       () => { f.valor = ""; app.redesenhar(); });
   });
-  todos("[data-movimento]").forEach(b => b.addEventListener("click", () => perguntar("Excluir este movimento?", x => c.excluirMovimento(x, Number(b.dataset.movimento)))));
+  todos("[data-movimento]").forEach(b => b.addEventListener("click", () => apagar("Excluir este movimento?", x => c.excluirMovimento(x, Number(b.dataset.movimento)))));
   $("#informar").addEventListener("click", () => {
     const fundo = folha(`<b>Saldo no extrato</b><p class="leve">A diferença vira rendimento.</p>
       <div class="campo"><label for="extrato">Saldo</label><input id="extrato" type="text" inputmode="decimal" autocomplete="off"></div>
@@ -263,7 +285,7 @@ export function divida(estado) {
       valor: fundo.querySelector("#quanto").value, conta: fundo.querySelector("#de-conta").value, forma: fundo.querySelector("#forma").value }, r.mesDe(app.hoje())), app.redesenhar));
   });
   $("#quitar").addEventListener("click", () => tentar(x => c.situacaoDivida(x, id, !quitada), app.redesenhar));
-  $("#excluir").addEventListener("click", () => perguntar("Excluir esta dívida e os saldos informados?", x => c.excluirDivida(x, id), app.voltar));
+  $("#excluir").addEventListener("click", () => apagar("Excluir esta dívida e os saldos informados?", x => c.excluirDivida(x, id), app.voltar));
 }
 
 export function novaDivida(estado) {

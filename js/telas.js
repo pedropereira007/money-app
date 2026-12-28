@@ -246,7 +246,7 @@ export function lancar(estado) {
 
 function excluirCompra(id) {
   const apagar = async proximas => {
-    try { await app.salvar(t => o.excluirCompra(t, id, proximas)); app.voltar(); }
+    try { await app.excluir(t => o.excluirCompra(t, id, proximas)); app.voltar(); }
     catch (e) { $(".aviso").textContent = e.message; }
   };
   const proximas = o.proximasParcelas(app.dados, id).length;
@@ -360,7 +360,7 @@ export function detalhe(estado) {
   $("#desfazer")?.addEventListener("click", () => { if (confirm("Desfazer? O saldo da conta volta.")) tentar(t => o.desfazer(t, linha["ID"])); });
   $("#excluir")?.addEventListener("click", () => {
     if (!confirm("Excluir este lançamento?")) return;
-    app.salvar(t => o.excluir(t, linha["ID"])).then(app.voltar, e => alert(e.message));
+    app.excluir(t => o.excluir(t, linha["ID"])).then(app.voltar, e => alert(e.message));
   });
   $("#alterar")?.addEventListener("click", () => app.ir({
     nome: "lancar", id: linha["ID"], tipo: entrada ? "Receita" : "Despesa",
@@ -469,6 +469,51 @@ export function telaDeAvisos() {
   ligarAvisos(lista);
 }
 
+// ---------------------------------------------------------------- busca em todos os meses
+const LUPA = '<button id="buscar" aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5"/></svg></button>';
+export function busca(estado) {
+  app.tela.innerHTML = `${topo("Buscar")}<main><section class="quadro">
+    <input type="search" class="busca" id="termo" placeholder="Nome ou categoria" autocomplete="off" value="${app.seguro(estado.termo || "")}">
+    <p class="leve">Em todos os meses</p><div id="achados"></div></section></main>`;
+  const campo = $("#termo"), caixa = $("#achados");
+  const mostrar = () => {
+    estado.termo = campo.value;
+    const lista = o.buscar(app.dados, campo.value);
+    caixa.innerHTML = lista.slice(0, 200).map(x => {
+      const entra = x.tipo === "Entrada";
+      const situacao = x.origem === "cartão" ? `${x.onde} · fatura ${x.confirmado ? "paga" : "aberta"}` : x.confirmado ? (entra ? "recebido" : "pago") : entra ? "a receber" : "a pagar";
+      return `<button class="registro" data-origem="${x.origem}" data-id="${x.id}">${icone(x.categoria)}<span>${app.seguro(x.nome)}<small>${x.data ? dataBR(x.data) : app.nomeDoMes(x.mes)} · ${app.seguro(situacao)}</small></span><span class="direita">${linhaValor(entra ? x.valor : -x.valor)}</span></button>`;
+    }).join("") || (campo.value.trim() ? '<p class="leve">Nada encontrado.</p>' : "");
+    caixa.querySelectorAll("[data-id]").forEach(b => b.addEventListener("click", () => {
+      const id = Number(b.dataset.id);
+      if (b.dataset.origem === "cartão") abrirCompra(id);
+      else app.ir({ nome: "detalhe", id });
+    }));
+  };
+  $("#voltar").addEventListener("click", app.voltar);
+  campo.addEventListener("input", mostrar);
+  mostrar();
+  if (!estado.termo) campo.focus();
+}
+
+// ---------------------------------------------------------------- alterar uma transferência
+export function transferencia(estado) {
+  const linha = app.dados["Transferências"].find(x => x["ID"] === estado.id);
+  if (!linha) return app.voltar();
+  const f = estado.f ??= { valor: numero(linha["Valor"]), data: linha["Data"], de: linha["De"], para: linha["Para"], descricao: linha["Descrição"] || "" };
+  app.tela.innerHTML = `${topo("Alterar transferência")}<main><section class="quadro formulario">
+    ${campoValor(f.valor)}${campoData("data", "Data", f.data)}${escolha("de", "De", contas(), f.de)}${escolha("para", "Para", contas(), f.para)}${texto("descricao", "Descrição", f.descricao)}
+    <p class="aviso" role="alert"></p><button class="principal" id="gravar">Guardar</button>
+    <button class="ligacao sai" id="apagar">Excluir transferência</button></section></main>`;
+  const guardar = () => todos(".formulario input, .formulario select").forEach(c => { f[c.id] = c.value; });
+  $("#voltar").addEventListener("click", app.voltar);
+  $("#data").addEventListener("click", () => { guardar(); calendario(f.data, d => { f.data = d; app.redesenhar(); }); });
+  $("#gravar").addEventListener("click", () => { guardar(); tentar(t => o.alterarTransferencia(t, linha["ID"], f)); });
+  $("#apagar").addEventListener("click", () => {
+    if (confirm("Excluir esta transferência?")) app.excluir(t => o.excluirRegistro(t, "Transferências", linha["ID"])).then(app.voltar, e => alert(e.message));
+  });
+}
+
 // ---------------------------------------------------------------- movimentos do mês
 export function movimentos(estado) {
   const t = app.dados, mes = app.mes, filtro = estado.filtro || "Todos";
@@ -488,7 +533,7 @@ export function movimentos(estado) {
   if (filtro === "Entradas" || filtro === "Saídas") linhas = linhas.filter(x => entra(x) === (filtro === "Entradas"));
   else if (filtro !== "Todos") linhas = linhas.filter(x => !x.feito && entra(x) === (filtro === "A receber"));
   linhas.sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
-  app.tela.innerHTML = `${topoDoMes(app.nomeDoMes(mes))}<main>
+  app.tela.innerHTML = `${topoDoMes(app.nomeDoMes(mes)).replace("<span></span></header>", LUPA + "</header>")}<main>
     <section class="quadro"><div class="chips filtros totais">${[["Entradas", "receber", entrou], ["Saídas", "pagar", saiu]].map(([x, cor, v]) =>
       `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x} <b>${app.dinheiro(v)}</b></button>`).join("")}</div>
     <div class="chips filtros">${[["Todos", "", ""], ["A receber", "receber", r.resumo(t, mes).receber], ["A pagar", "pagar", r.resumo(t, mes).pagar]].map(([x, cor, v]) =>
@@ -500,6 +545,7 @@ export function movimentos(estado) {
   todos("[data-filtro]").forEach(b => b.addEventListener("click", () => { estado.filtro = b.dataset.filtro === filtro ? "Todos" : b.dataset.filtro; app.redesenhar(); }));
   todos("[data-id]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "detalhe", id: Number(b.dataset.id) })));
   todos("[data-fatura]").forEach(b => b.addEventListener("click", () => app.abrirCartao(b.dataset.fatura)));
+  $("#buscar").addEventListener("click", () => app.ir({ nome: "busca" }));
 }
 
 // ---------------------------------------------------------------- extrato
@@ -526,9 +572,10 @@ export function extrato(estado) {
       if (confirm("Desfazer este reembolso?")) app.salvar(x => o.desfazerReembolso(x, chave)).then(app.redesenhar, e => alert(e.message));
       return;
     }
-    const nomes = { "Transferências": "esta transferência", "Ajustes de Saldo": "este ajuste de saldo", "Mov Aplicações": "este movimento da aplicação" };
+    if (aba === "Transferências") return app.ir({ nome: "transferencia", id: chave });
+    const nomes = { "Ajustes de Saldo": "este ajuste de saldo", "Mov Aplicações": "este movimento da aplicação" };
     if (!nomes[aba]) return alert("Para desfazer o pagamento, use a aba Cartão no mês da fatura.");
-    if (confirm(`Excluir ${nomes[aba]}?`)) app.salvar(x => o.excluirRegistro(x, aba, chave)).then(app.redesenhar, e => alert(e.message));
+    if (confirm(`Excluir ${nomes[aba]}?`)) app.excluir(x => o.excluirRegistro(x, aba, chave)).then(app.redesenhar, e => alert(e.message));
   }));
 }
 
@@ -548,7 +595,7 @@ function ajuste(conta, depois) {
   });
 }
 
-function abrirCompra(id) {
+export function abrirCompra(id) {
   const c = app.dados["Cartão Compras"].find(x => x["ID"] === id);
   app.ir({ nome: "lancar", tipo: "Cartão", id, f: {
     valor: numero(Math.abs(c["Valor"])), estorno: c["Valor"] < 0, data: c["Data"], cartao: c["Cartão"], fatura: c["Fatura"],

@@ -411,3 +411,31 @@ export function desfazerReembolso(t, id) {
   }
   t["Reembolsos"].splice(t["Reembolsos"].indexOf(e), 1);
 }
+
+export function alterarTransferencia(t, id, { data, de, para, valor, descricao }) {
+  const r = achar(t, "Transferências", id);
+  de = contaDe(t, de); para = contaDe(t, para);
+  if (de === para) erro("Escolha duas contas diferentes.");
+  Object.assign(r, { "Data": data, "De": de, "Para": para, "Valor": positivo(valor), "Descrição": String(descricao || "").trim() });
+}
+
+/** Lançamentos e compras de todos os meses, do mais novo para o mais antigo.
+    O pagamento de fatura fica de fora para a compra não contar duas vezes. */
+export function buscar(t, termo) {
+  termo = semAcento(termo).trim();
+  if (!termo) return [];
+  const combina = r => semAcento(r["Descrição"]).includes(termo) || semAcento(r["Categoria"]).includes(termo);
+  const achados = [], pagas = new Map();
+  const achado = (r, origem, mes, tipo, valor, confirmado, onde) => achados.push({ origem, id: r["ID"], mes, data: r["Data"], tipo,
+    categoria: r["Categoria"], nome: r["Descrição"] || r["Categoria"], valor: valor || 0, confirmado, onde });
+  for (const r of t["Lançamentos"].filter(combina)) {
+    achado(r, "conta", r["Mês"], r["Tipo"], r["Confirmado"] && r["Realizado"] !== null ? r["Realizado"] : r["Orçado"], Boolean(r["Confirmado"]), r["Conta"]);
+  }
+  for (const r of t["Cartão Compras"].filter(combina)) {
+    const k = `${r["Fatura"]}|${r["Cartão"]}`;
+    if (!pagas.has(k)) pagas.set(k, faturaPaga(t, r["Fatura"], r["Cartão"]));
+    achado(r, "cartão", r["Fatura"], "Saída", r["Valor"], pagas.get(k), r["Cartão"]);
+  }
+  const chave = a => `${a.mes}|${a.data || ""}|${String(a.id).padStart(9, "0")}`;
+  return achados.sort((a, b) => chave(b).localeCompare(chave(a)));
+}
