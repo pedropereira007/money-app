@@ -133,6 +133,13 @@ export function alterar(t, id, c) {
   Object.assign(r, campos(t, { ...c, tipo: r["Tipo"] }));
 }
 
+/** Liga ou desliga o "repete todo mês" de uma despesa ou receita, paga ou não. */
+export function repetir(t, id, fixo) {
+  const r = achar(t, "Lançamentos", id);
+  comum(r);
+  r["Fixo"] = Boolean(fixo);
+}
+
 export function excluir(t, id) {
   const r = achar(t, "Lançamentos", id);
   comum(r);

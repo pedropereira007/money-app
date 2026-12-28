@@ -7,11 +7,11 @@ import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 import * as investir from "./contratos_telas.js";
 import * as ano from "./anual_telas.js";
-import { patrimonio } from "./anual.js";
+import { previsao, patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "6.8";
+const VERSAO = "7.2";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -247,6 +247,22 @@ function investimentosEPatrimonio() {
 // cada quadro dos gráficos abre a tela do que ele mostra
 const atalho = (html, id) => html.replace(/class="folha( patrimonio)?"/, (classe) => `${classe} id="${id}" role="button"`);
 
+// cartão, contas e próximos meses, como no Início do computador
+function cartaoContasEMeses() {
+  const linhas = r.orcamento(dados, mes), soma = campo => r.centavos(linhas.reduce((s, l) => s + l[campo], 0));
+  const orcado = soma("orcado"), realizado = soma("realizado"), saldo = r.centavos(orcado - realizado);
+  const item = (nome, v, classe = v < 0 ? "sai" : "") => `<div class="linha"><span>${nome}</span><span class="${classe}">${dinheiro(v)}</span></div>`;
+  const ate = mes < r.mesDe(hoje()) ? r.diaNoMes(mes, 31) : undefined;
+  const quadro = (id, titulo, corpo) => `<div class="folha compacta" id="${id}" role="button"><b>${titulo}</b>${corpo}</div>`;
+  return quadro("ver-cartao", "Cartão do mês", item("Orçado", orcado) + item("Realizado", realizado) + item("Saldo", saldo, saldo < 0 ? "sai" : "entra")
+      + `<progress class="${saldo < 0 ? "sai" : "entra"}" max="${Math.max(orcado, realizado, 1)}" value="${Math.max(realizado, 0)}"></progress>`)
+    + quadro("ver-contas", "Contas", dados["Contas"].map(c => item(seguro(c["Conta"]), r.saldo(dados, c["Conta"], ate))).join(""))
+    + quadro("ver-previsao", "Próximos meses", previsao(dados, hoje()).map(l => {
+      const sobra = r.centavos(l.entradas - l.saidas);
+      return `<div class="linha tres"><span>${nomeDoMes(l.mes).slice(0, 3)}</span><span class="${sobra < 0 ? "sai" : "leve"}">${sobra > 0 ? "+ " : ""}${dinheiro(sobra)}</span><span class="${l.saldo < 0 ? "sai" : ""}">${dinheiro(l.saldo)}</span></div>`;
+    }).join(""));
+}
+
 function graficos() {
   const despesas = r.despesasPorGrupo(dados, mes), receitas = r.receitasPorCategoria(dados, mes);
   const total = l => r.centavos(l.reduce((s, g) => s + g[1], 0));
@@ -255,17 +271,20 @@ function graficos() {
     ${atalho(rosca("Receitas por categoria", receitas, "Sem receitas neste mês."), "ver-receitas")}
     ${atalho(entradasESaidas(total(receitas), total(despesas)), "ver-movimentos")}
     ${investimentosEPatrimonio()}
-    </div><div class="pontos">${[0, 1, 2, 3, 4].map(i => `<i class="${i === pagina ? "este" : ""}"></i>`).join("")}</div></section>`;
+    ${cartaoContasEMeses()}
+    </div><div class="pontos">${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<i class="${i === pagina ? "este" : ""}"></i>`).join("")}</div></section>`;
 }
 
 function inicio() {
   const s = r.resumo(dados, mes);
   const inicial = r.saldoTotal(dados, r.diaNoMes(r.mesMais(mes, -1), 31));
   const lista = r.proximos(dados, mes);
+  // mês que já passou mostra o que sobrou dele, não a previsão
+  const passado = mes < r.mesDe(hoje()), quarto = passado ? r.centavos(s.entradas - s.saidas) : s.previsto;
   return `${telas.topoDoMes(nomeDoMes(mes))}
     <main class="fixa">
       <section class="quadro saldos"><div><b>${dinheiro(inicial)}</b>Inicial</div>
-        <div class="atual" id="ver-extrato" role="button"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${s.previsto < 0 ? "sai" : ""}">${dinheiro(s.previsto)}</b>${s.previsto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
+        <div class="atual" id="ver-extrato" role="button"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${quarto < 0 ? "sai" : ""}">${dinheiro(quarto)}</b>${passado ? "Resultado do mês" : quarto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
       <section class="quadro dois"><div id="ver-receber" role="button">↙ A receber<b class="entra">${dinheiro(s.receber)}</b></div><div id="ver-pagar" role="button">↗ A pagar<b class="sai">${dinheiro(s.pagar)}</b></div></section>
       ${quadroDeAvisos()}
       ${lembrete()}
@@ -517,6 +536,9 @@ function pintar() {
     $("#ver-movimentos").addEventListener("click", () => lista("Todos"));
     $("#ver-investimentos").addEventListener("click", () => ir({ nome: "investimentos" }));
     $("#ver-patrimonio").addEventListener("click", () => ir({ nome: "anual", aba: "Patrimônio" }));
+    $("#ver-cartao").addEventListener("click", () => { aba = "cartao"; desenhar(); });
+    $("#ver-contas").addEventListener("click", () => ir({ nome: "extrato" }));
+    $("#ver-previsao").addEventListener("click", () => ir({ nome: "anual", aba: "Previsão" }));
   }
   if (aba === "mais") {
     $("#engrenagem").addEventListener("click", () => ir({ nome: "config" }));

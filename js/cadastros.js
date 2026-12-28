@@ -96,6 +96,13 @@ export function salvarCategoria(t, atual, { nome, grupo, tipo, fixo, limite }, d
   if (tipoFinal === "Saída" && grupo) definirLimite(t, grupo, limite);
 }
 
+/** Só a chave "repete todo mês" da categoria; 'desde' leva junto os lançamentos daquele mês em diante. */
+export function fixarCategoria(t, nome, fixo, desde) {
+  const registro = categoria(t, nome);
+  registro["Fixo"] = Boolean(fixo);
+  if (desde) for (const r of t["Lançamentos"]) if (r["Mês"] >= desde && !r["Parte"] && mesmo(r["Categoria"], registro["Categoria"])) r["Fixo"] = Boolean(fixo);
+}
+
 export function excluirCategoria(t, nome, moverPara) {
   const registro = categoria(t, nome);
   if (categoriaEmUso(t, nome)) {

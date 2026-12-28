@@ -40,20 +40,48 @@ export function anual(estado) {
   ligarAno(estado);
 }
 
-function resumoDoAno(estado, abas) {
-  const meses = mesesDoAno(estado.ano), valores = valoresPorCategoria(app.dados, meses);
+// ---- gráficos
+const curto = m => MESES[Number(m.slice(5)) - 1].slice(0, 3);
+/** Linha com o primeiro e o último rótulo embaixo; o ponto marcado é o menor valor. */
+function graficoDeLinha(valores, inicio, fim, descricao, marcarMenor = false) {
+  const menor = Math.min(...valores), folga = Math.max(...valores) - menor || 1, passo = 290 / Math.max(1, valores.length - 1);
+  const pontos = valores.map((v, i) => [5 + i * passo, 90 - (v - menor) / folga * 75]);
+  const [x, y] = pontos[valores.indexOf(menor)];
+  return `<svg viewBox="0 0 300 100" role="img" aria-label="${descricao}"><polyline points="${pontos.join(" ")}"/>
+    ${marcarMenor ? `<circle cx="${x}" cy="${y}" r="5"/>` : ""}</svg><div class="linha leve"><span>${inicio}</span><span>${fim}</span></div>`;
+}
+function graficoDeBarras(entrou, saiu) {
+  const maior = Math.max(1, ...entrou, ...saiu);
+  const barra = (v, x, classe) => `<rect class="${classe}" x="${x}" y="${100 - Math.max(0, v) / maior * 95}" width="9" height="${Math.max(0, v) / maior * 95}" rx="1.5"/>`;
+  return `<svg class="barras" viewBox="0 0 300 116" role="img" aria-label="Entradas e saídas por mês">${entrou.map((v, i) =>
+    `${barra(v, i * 25 + 3, "e")}${barra(saiu[i], i * 25 + 13, "s")}<text x="${i * 25 + 12.5}" y="113">${MESES[i][0]}</text>`).join("")}</svg>
+    <p class="leve meio"><span class="entra">■ Entrou</span> &nbsp; <span class="sai">■ Saiu</span></p>`;
+}
+
+export function numerosDoAno(t, ano) {
+  const meses = mesesDoAno(ano), valores = valoresPorCategoria(t, meses);
   const total = tipo => meses.map(m => r.centavos(valores.filter(v => v.tipo === tipo).reduce((s, v) => s + (v.porMes[m] || 0), 0)));
   const entrou = total("Entrada"), saiu = total("Saída"), soma = l => r.centavos(l.reduce((s, v) => s + v, 0));
+  const usados = saiu.filter(v => v).length;
+  return { meses, entrou, saiu, entrouNoAno: soma(entrou), saiuNoAno: soma(saiu),
+    media: usados ? r.centavos(soma(saiu) / usados) : 0, usados };
+}
+
+function resumoDoAno(estado, abas) {
+  const d = numerosDoAno(app.dados, estado.ano), { meses, entrou, saiu } = d;
   const comDados = meses.map((m, i) => i).filter(i => entrou[i] || saiu[i]);
   pintar("Visão anual", `${abas}
     <section class="quadro">${seletorDeAno(estado.ano)}
-      ${simples("Entrou no ano", `<span class="entra">${app.dinheiro(soma(entrou))}</span>`)}
-      ${simples("Saiu no ano", `<span class="sai">${app.dinheiro(soma(saiu))}</span>`)}
-      ${simples("Resultado", valor(r.centavos(soma(entrou) - soma(saiu))))}</section>
+      ${simples("Entrou no ano", `<span class="entra">${app.dinheiro(d.entrouNoAno)}</span>`)}
+      ${simples("Saiu no ano", `<span class="sai">${app.dinheiro(d.saiuNoAno)}</span>`)}
+      ${simples("Resultado", valor(r.centavos(d.entrouNoAno - d.saiuNoAno)))}
+      ${simples("Média de despesas", `<span>${app.dinheiro(d.media)}</span>`)}
+      <p class="leve">por mês, em ${d.usados} ${d.usados === 1 ? "mês" : "meses"} com despesa</p></section>
+    ${comDados.length ? `<section class="quadro grafico">${graficoDeBarras(entrou, saiu)}</section>` : ""}
+    <section class="quadro lista"><button class="opcao" id="categorias"><span>Por categoria</span><i>›</i></button></section>
     <section class="quadro">${comDados.map(i => linha(`data-mes="${meses[i]}"`, MESES[i],
       `entrou ${app.dinheiro(entrou[i])} · saiu ${app.dinheiro(saiu[i])}`, valor(r.centavos(entrou[i] - saiu[i])))).join("")
-      || '<p class="leve">Nada lançado neste ano.</p>'}</section>
-    <section class="quadro lista"><button class="opcao" id="categorias"><span>Por categoria</span><i>›</i></button></section>`);
+      || '<p class="leve">Nada lançado neste ano.</p>'}</section>`);
   todos("[data-mes]").forEach(b => b.addEventListener("click", () => app.abrirMes(b.dataset.mes)));
   $("#categorias").addEventListener("click", () => app.ir({ nome: "porCategoria", ano: estado.ano }));
 }
@@ -68,7 +96,7 @@ export function porCategoria(estado) {
     const soma = r.centavos(meses.reduce((s, m) => s + (v.porMes[m] || 0), 0));
     if (v.tipo !== estado.tipo || !soma) continue;
     const g = grupoDe(v.categoria);
-    grupos.set(g, [...(grupos.get(g) || []), [v.categoria, soma]]);
+    grupos.set(g, [...(grupos.get(g) || []), [v.categoria, soma, v.porMes]]);
     total += soma;
   }
   const ordem = (a, b) => r.semAcento(a[0]).localeCompare(r.semAcento(b[0]));
@@ -77,28 +105,63 @@ export function porCategoria(estado) {
     <p class="leve meio">Total de ${estado.ano}</p><p class="grande meio">${app.dinheiro(r.centavos(total))}</p></section>
     ${[...grupos].sort(ordem).map(([grupo, itens]) => `<section class="quadro">${simples(`<b>${app.seguro(grupo)}</b>`,
       `<b>${app.dinheiro(r.centavos(itens.reduce((s, i) => s + i[1], 0)))}</b>`)}
-      ${itens.sort(ordem).map(([nome, soma]) => simples(app.seguro(nome), `<span>${app.dinheiro(soma)}</span>`)).join("")}</section>`).join("")}`);
-  todos("[data-tipo]").forEach(b => b.addEventListener("click", () => { estado.tipo = b.dataset.tipo; app.redesenhar(); }));
+      ${itens.sort(ordem).map(([nome, soma, porMes]) => `<button class="registro" data-categoria="${app.seguro(nome)}" aria-expanded="${estado.aberta === nome}">
+        <span>${app.seguro(nome)}</span><span class="direita">${app.dinheiro(soma)} ${estado.aberta === nome ? "⌄" : "›"}</span></button>
+        ${estado.aberta === nome ? `<div class="detalhes">${meses.filter(m => porMes[m]).map(m => simples(MESES[Number(m.slice(5)) - 1], `<span>${app.dinheiro(porMes[m])}</span>`)).join("")}</div>` : ""}`).join("")}</section>`).join("")}`);
+  todos("[data-categoria]").forEach(b => b.addEventListener("click", () => {
+    estado.aberta = estado.aberta === b.dataset.categoria ? null : b.dataset.categoria;
+    app.redesenhar();
+  }));
+  todos("[data-tipo]").forEach(b => b.addEventListener("click", () => { estado.tipo = b.dataset.tipo; estado.aberta = null; app.redesenhar(); }));
 }
 
+/** Os meses do ano até o atual, o patrimônio no fim de cada um e quanto mudou desde o anterior. */
+export function patrimonioDoAno(t, ano, hoje) {
+  const atual = r.mesDe(hoje), antes = patrimonio(t, `${ano - 1}-12`);
+  let anterior = antes.total;
+  const meses = mesesDoAno(ano).filter(m => m <= atual).map(mes => {
+    const p = patrimonio(t, mes), mudou = r.centavos(p.total - anterior);
+    anterior = p.total;
+    return { mes, ...p, mudou };
+  });
+  return { antes: antes.total, meses, variacao: r.centavos(anterior - antes.total) };
+}
+
+const sinal = v => `<small class="${v < 0 ? "sai" : "entra"}">${v > 0 ? "+ " : ""}${app.dinheiro(v)}</small>`;
+
 function telaPatrimonio(estado, abas) {
-  const t = app.dados, atual = r.mesDe(app.hoje()), hoje = patrimonio(t, atual);
-  const meses = mesesDoAno(estado.ano).filter(m => m < atual).reverse();
+  const t = app.dados, hoje = patrimonio(t, r.mesDe(app.hoje())), d = patrimonioDoAno(t, estado.ano, app.hoje());
+  const partes = p => `${simples("Contas", valor(p.contas))}${simples("Aplicações", valor(p.aplicacoes))}
+    ${simples("A receber", valor(p.aReceber))}${simples("Dívidas", valor(-p.dividas))}`;
   pintar("Visão anual", `${abas}
-    <section class="quadro"><p class="leve">Patrimônio líquido hoje</p><p class="grande">${app.dinheiro(hoje.total)}</p>
-      ${simples("Contas", valor(hoje.contas))}${simples("Aplicações", valor(hoje.aplicacoes))}
-      ${simples("A receber", valor(hoje.aReceber))}${simples("Dívidas", valor(-hoje.dividas))}</section>
-    <section class="quadro">${seletorDeAno(estado.ano)}<p class="leve meio">No fim de cada mês</p>${meses.map(m =>
-      simples(MESES[Number(m.slice(5)) - 1], valor(patrimonio(t, m).total))).join("") || '<p class="leve meio">Nada antes deste mês.</p>'}</section>`);
+    <section class="quadro"><p class="leve meio">Patrimônio líquido hoje</p><p class="grande meio">${app.dinheiro(hoje.total)}</p>${partes(hoje)}</section>
+    <section class="quadro evolucao">${seletorDeAno(estado.ano)}${d.meses.length ? `
+      ${simples(`Variação em ${estado.ano}`, `<span class="${d.variacao < 0 ? "sai" : "entra"}">${d.variacao > 0 ? "+ " : ""}${app.dinheiro(d.variacao)}</span>`)}
+      ${graficoDeLinha([d.antes, ...d.meses.map(m => m.total)], `Dez ${estado.ano - 1}`, curto(d.meses.at(-1).mes), "Patrimônio no fim de cada mês")}`
+      : '<p class="leve meio">Esse ano ainda não começou.</p>'}</section>
+    ${d.meses.length ? `<section class="quadro"><p class="leve">No fim de cada mês · toque para ver do que é formado</p>${[...d.meses].reverse().map(m => `
+      <button class="registro" data-composicao="${m.mes}" aria-expanded="${estado.aberto === m.mes}"><span>${MESES[Number(m.mes.slice(5)) - 1]}</span>
+        <span class="direita">${valor(m.total)}${sinal(m.mudou)}</span></button>
+      ${estado.aberto === m.mes ? `<div class="detalhes">${partes(m)}</div>` : ""}`).join("")}</section>` : ""}`);
+  todos("[data-composicao]").forEach(b => b.addEventListener("click", () => {
+    estado.aberto = estado.aberto === b.dataset.composicao ? null : b.dataset.composicao;
+    app.redesenhar();
+  }));
 }
 
 function telaPrevisao(estado, abas) {
-  const lista = previsao(app.dados, app.hoje());
+  const lista = previsao(app.dados, app.hoje()), hoje = r.saldoTotal(app.dados);
+  const menor = lista.reduce((a, l) => l.saldo < a.saldo ? l : a);
+  const nome = m => MESES[Number(m.slice(5)) - 1];
   pintar("Visão anual", `${abas}
-    <section class="quadro"><p class="leve">Pode aplicar agora</p><p class="grande entra">${app.dinheiro(lista[0].podeAplicar)}</p>
-      <p class="leve">sem faltar em nenhum mês seguinte</p></section>
-    <section class="quadro"><p class="leve">Saldo previsto no fim de cada mês</p>${lista.map(l => linha(`data-previsto="${l.mes}"`, MESES[Number(l.mes.slice(5)) - 1],
-      `entra ${app.dinheiro(l.entradas)} · sai ${app.dinheiro(l.saidas)}`, valor(l.saldo) + "<small>›</small>")).join("")}</section>`);
+    <section class="quadro"><p class="leve meio">Pode aplicar agora</p><p class="grande entra meio">${app.dinheiro(lista[0].podeAplicar)}</p>
+      <p class="leve meio">sem faltar em nenhum mês seguinte</p>
+      ${simples("Nas contas hoje", valor(hoje))}
+      ${simples(`Menor saldo previsto, em ${nome(menor.mes).toLowerCase()}`, valor(menor.saldo))}</section>
+    <section class="quadro evolucao">${graficoDeLinha([hoje, ...lista.map(l => l.saldo)], "Hoje", curto(lista.at(-1).mes), "Saldo previsto no fim de cada mês", true)}</section>
+    <section class="quadro"><p class="leve">Saldo previsto no fim de cada mês</p>${lista.map(l => linha(`data-previsto="${l.mes}"`, nome(l.mes),
+      `entra ${app.dinheiro(l.entradas)} · sai ${app.dinheiro(l.saidas)}${l.entradas < l.saidas ? '<br><span class="sai">aperta: sai mais do que entra</span>' : ""}`,
+      valor(l.saldo) + "<small>›</small>")).join("")}</section>`);
   todos("[data-previsto]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "mesPrevisto", mes: b.dataset.previsto })));
 }
 
@@ -212,11 +275,21 @@ export function listaDe(estado) {
   else if (que === "Cartões") itens = t["Cartões"].map(c => [c["Cartão"], `fecha ${c["Fechamento (dia)"] || "—"} · vence ${c["Vencimento (dia)"] || "—"}`]);
   else if (que === "Aplicações") itens = t["Aplicações"].map(a => [a["Aplicação"], `${classeDe(t, a["Aplicação"])} · ${app.dinheiro(saldoAplicacao(t, a["Aplicação"]))}`]);
   else itens = [...t["Categorias"]].sort((a, b) => (a["Tipo"] !== "Entrada") - (b["Tipo"] !== "Entrada") || r.semAcento(a["Categoria"]).localeCompare(r.semAcento(b["Categoria"])))
-    .map(c => [c["Categoria"], [c["Tipo"], c["Grupo"], c["Fixo"] ? "fixo" : ""].filter(Boolean).join(" · ")]);
-  pintar(que, `<section class="quadro lista">${itens.map(([nome, abaixo]) =>
-    lista(`data-nome="${app.seguro(nome)}"`, app.seguro(nome), app.seguro(abaixo))).join("") || '<p class="leve">Nada cadastrado.</p>'}</section>`,
+    .map(c => [c["Categoria"], [c["Tipo"], c["Grupo"]].filter(Boolean).join(" · ")]);
+  const item = ([nome, abaixo]) => lista(`data-nome="${app.seguro(nome)}"`, app.seguro(nome), app.seguro(abaixo));
+  const comChave = x => `<div class="fixar">${item(x)}<input type="checkbox" role="switch" data-fixar="${app.seguro(x[0])}" aria-label="Fixo: ${app.seguro(x[0])}" ${cad.categoria(t, x[0])["Fixo"] ? "checked" : ""}></div>`;
+  const categorias = que === "Categorias";
+  pintar(que, `<section class="quadro lista">${categorias ? '<p class="rotulo-fixo">Fixo</p>' : ""}${itens.map(categorias ? comChave : item).join("") || '<p class="leve">Nada cadastrado.</p>'}</section>`,
     '<button id="novo-item" aria-label="Novo">+</button>');
   todos("[data-nome]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "cadastro", que, atual: b.dataset.nome })));
+  todos("[data-fixar]").forEach(c => c.addEventListener("change", async () => {
+    const desde = confirm("Mudar também os lançamentos do mês atual em diante?") ? r.mesDe(app.hoje()) : null;
+    const rolagem = $("main").scrollTop;
+    try { await app.salvar(x => cad.fixarCategoria(x, c.dataset.fixar, c.checked, desde)); }
+    catch (e) { alert(e.message); }
+    app.redesenhar();
+    $("main").scrollTop = rolagem;
+  }));
   $("#novo-item").addEventListener("click", () => app.ir({ nome: "cadastro", que }));
 }
 

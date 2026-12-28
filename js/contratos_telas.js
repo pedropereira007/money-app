@@ -2,8 +2,9 @@
 import * as r from "./regras.js";
 import * as o from "./operacoes.js";
 import * as c from "./contratos.js";
-import { historicoDeInvestimentos, historicoDaAplicacao } from "./anual.js";
-import { folha, calendario, listaDeCategorias, campoData, escolha, texto, campoValor, numero, dataBR, topo } from "./telas.js";
+import { historicoDeInvestimentos, historicoDaAplicacao, contratoValeEm } from "./anual.js";
+import { CLASSES } from "./cadastros.js";
+import { folha, calendario, dataNaFolha, listaDeCategorias, campoData, escolha, texto, campoValor, numero, dataBR, topo } from "./telas.js";
 
 let app;
 export const ligar = contexto => { app = contexto; };
@@ -65,26 +66,58 @@ function evolucao(t) {
     ${[...meses].reverse().map(m => `<div class="registro"><span>${nome(m)}<small>${m.linhas.filter(l => l[1]).map(l => `${l[0]} ${app.dinheiro(l[1])}`).join(" · ")}</small></span><span class="direita">${app.dinheiro(m.total)}</span></div>`).join("")}</section>`;
 }
 
+/** Os números da tela no mês escolhido, como no computador. Mês futuro mostra os saldos de hoje. */
+export function numerosDeInvestimentos(t, mes, hoje) {
+  const atual = hoje.slice(0, 7), usado = mes < atual ? mes : atual, ate = usado === atual ? undefined : r.diaNoMes(usado, 31);
+  const soma = (lista, f) => r.centavos(lista.reduce((s, x) => s + (f(x) || 0), 0));
+  const contratos = t["Contratos"].filter(k => !ate || contratoValeEm(t, k, ate))
+    .map(k => ({ k, saldo: !ate && k["Situação"] === "Renegociado" ? 0 : c.saldoDevedor(t, k["ID"], ate) }));
+  // a próxima parcela em aberto de cada contrato
+  for (const x of contratos) {
+    const abertas = t["Lançamentos"].filter(l => l["Contrato"] === x.k["ID"] && l["Parcela"] && !l["Confirmado"]);
+    const primeira = Math.min(...abertas.map(l => l["Parcela"])), dela = abertas.filter(l => l["Parcela"] === primeira);
+    x.proxima = dela.length ? { data: dela[0]["Data"], valor: soma(dela, l => l["Orçado"]) } : null;
+  }
+  const rendeu = (nome, de = mes) => soma(t["Mov Aplicações"].filter(m => m["Tipo"] === "Rendimento" && r.mesDe(m["Data"]) === de
+    && r.semAcento(m["Aplicação"]) === r.semAcento(nome)), m => m["Valor"]);
+  const aplicacoes = t["Aplicações"].map(a => ({ nome: a["Aplicação"], classe: c.classeDe(t, a["Aplicação"]),
+    saldo: c.saldoAplicacao(t, a["Aplicação"], ate), rendeu: rendeu(a["Aplicação"]) }));
+  const capital = soma(contratos, x => x.saldo), aplicado = soma(aplicacoes, a => a.saldo), rendimento = soma(aplicacoes, a => a.rendeu);
+  const noAno = soma(Array.from({ length: Number(mes.slice(5)) }, (_, i) => `${mes.slice(0, 4)}-${String(i + 1).padStart(2, "0")}`),
+    m => soma(aplicacoes, a => rendeu(a.nome, m)));
+  const linhas = t["Lançamentos"].filter(l => l["Mês"] === mes && l["Parte"] === "Juros");
+  const juros = soma(linhas, l => l["Confirmado"] ? l["Realizado"] : l["Orçado"]);
+  const recebido = soma(linhas.filter(l => l["Confirmado"]), l => l["Realizado"]);
+  const total = r.centavos(capital + aplicado), antes = aplicado - rendimento;
+  const tipos = [["Juros e capital", capital], ...CLASSES.map(n => [n, soma(aplicacoes.filter(a => a.classe === n), a => a.saldo)])];
+  const dividas = t["Dívidas"].map(d => ({ d, saldo: c.saldoDivida(t, d["ID"], ate), faltam: c.ultimoSaldo(t, d["ID"], ate)?.["Parcelas restantes"] ?? null }));
+  return { contratos, aplicacoes, dividas, tipos, total, capital, aplicado, rendimento, noAno, juros, recebido,
+    porcento: antes ? 100 * rendimento / antes : 0 };
+}
+
 export function investimentos() {
-  const t = app.dados;
-  const lista = t["Contratos"].map(k => ({ k, saldo: k["Situação"] === "Renegociado" ? 0 : c.saldoDevedor(t, k["ID"]) }));
-  const ativos = lista.filter(x => x.saldo > 0), encerrados = lista.filter(x => !(x.saldo > 0));
-  const aplicacoes = t["Aplicações"].map(a => [a["Aplicação"], c.saldoAplicacao(t, a["Aplicação"])]);
-  const dividas = t["Dívidas"].map(d => [d, c.saldoDivida(t, d["ID"])]);
+  const t = app.dados, d = numerosDeInvestimentos(t, app.mes, app.hoje());
+  const ativos = d.contratos.filter(x => x.saldo > 0), encerrados = d.contratos.filter(x => !(x.saldo > 0));
   const soma = lista => r.centavos(lista.reduce((s, v) => s + v, 0));
-  const devido = soma(dividas.map(([d, v]) => d["Situação"] === "Quitada" ? 0 : v || 0));
-  const contrato = x => linha(`data-contrato="${x.k["ID"]}"`, c.nomeDoContrato(t, x.k["ID"]), resumoDoContrato(t, x.k), app.dinheiro(x.saldo));
+  const devido = soma(d.dividas.map(x => x.d["Situação"] === "Quitada" ? 0 : x.saldo || 0));
+  const parte = v => `${d.total ? Math.round(100 * v / d.total) : 0}%`;
+  const contrato = x => linha(`data-contrato="${x.k["ID"]}"`, c.nomeDoContrato(t, x.k["ID"]),
+    resumoDoContrato(t, x.k) + (x.proxima ? `<br>próxima ${app.diaMes(x.proxima.data)} · ${app.dinheiro(x.proxima.valor)}` : ""), app.dinheiro(x.saldo));
   pintar("Investimentos", `
-    <section class="quadro"><div class="dois centro2"><div>Capital a juros<b>${app.dinheiro(soma(ativos.map(x => x.saldo)))}</b></div>
-      <div>Aplicações<b>${app.dinheiro(soma(aplicacoes.map(a => a[1])))}</b></div></div></section>
+    <section class="quadro"><p class="leve meio">Total investido · ${app.nomeDoMes(app.mes)}</p><p class="grande meio">${app.dinheiro(d.total)}</p>
+      <div class="dois centro2"><div>Rendimento no mês<b class="${d.rendimento < 0 ? "sai" : "entra"}">${app.dinheiro(d.rendimento)} · ${d.porcento.toFixed(2).replace(".", ",")}%</b><small>no ano ${app.dinheiro(d.noAno)}</small></div>
+      <div>Juros do mês<b class="entra">${app.dinheiro(d.juros)}</b><small>recebido ${app.dinheiro(d.recebido)}</small></div></div></section>
+    <section class="quadro"><b>Por tipo</b>${d.tipos.map(([nome, v]) => `<div class="linha"><span>${nome} · ${parte(v)}</span><span>${app.dinheiro(v)}</span></div>`).join("")}</section>
     <section class="quadro">${titulo("Juros e capital", "M12 4v10M8 10l4 4 4-4M5 19h14")}${ativos.map(contrato).join("") || '<p class="leve">Nenhum contrato em aberto.</p>'}
-      ${total("Total", soma(ativos.map(x => x.saldo)))}
+      ${total("Total", d.capital)}
       ${encerrados.length ? `<details><summary>Encerrados (${encerrados.length})</summary>${encerrados.map(contrato).join("")}</details>` : ""}</section>
-    <section class="quadro">${titulo("Aplicações", "M4 16l6-6 4 4 6-7M15 7h5v5")}${aplicacoes.map(([nome, v]) => linha(`data-aplicacao="${app.seguro(nome)}"`, nome, c.classeDe(t, nome), app.dinheiro(v))).join("")
+    <section class="quadro">${titulo("Aplicações", "M4 16l6-6 4 4 6-7M15 7h5v5")}${d.aplicacoes.map(a => linha(`data-aplicacao="${app.seguro(a.nome)}"`, a.nome,
+      `${a.classe}${a.rendeu ? ` · rendeu ${app.dinheiro(a.rendeu)}` : ""}`, app.dinheiro(a.saldo))).join("")
       || '<p class="leve">Nenhuma aplicação.</p>'}
-      ${total("Total", soma(aplicacoes.map(a => a[1])))}</section>
-    <section class="quadro">${titulo("Dívidas", "M12 15V5M8 9l4-4 4 4M5 19h14", "sai")}${dividas.map(([d, v]) => linha(`data-divida="${d["ID"]}"`, d["Nome"], d["Situação"],
-      v === null ? "sem saldo" : `<span class="sai">${app.dinheiro(d["Situação"] === "Quitada" ? 0 : v)}</span>`)).join("")
+      ${total(`Total · rendeu ${app.dinheiro(d.rendimento)}`, d.aplicado)}</section>
+    <section class="quadro">${titulo("Dívidas", "M12 15V5M8 9l4-4 4 4M5 19h14", "sai")}${d.dividas.map(x => linha(`data-divida="${x.d["ID"]}"`, x.d["Nome"],
+      x.d["Situação"] + (x.faltam === null || x.d["Situação"] === "Quitada" ? "" : ` · faltam ${x.faltam} parcelas`),
+      x.saldo === null ? "sem saldo" : `<span class="sai">${app.dinheiro(x.d["Situação"] === "Quitada" ? 0 : x.saldo)}</span>`)).join("")
       || '<p class="leve">Nenhuma dívida cadastrada.</p>'}
       ${total("Total devido", devido, "sai")}</section>
     ${evolucao(t)}`,
@@ -247,9 +280,11 @@ export function aplicacao(estado) {
   $("#informar").addEventListener("click", () => {
     const fundo = folha(`<b>Saldo no extrato</b><p class="leve">A diferença vira rendimento.</p>
       <div class="campo"><label for="extrato">Saldo</label><input id="extrato" type="text" inputmode="decimal" autocomplete="off"></div>
+      ${campoData("dia", "Data", app.hoje())}
       <p class="aviso" role="alert"></p><button class="principal" id="gravar">Guardar</button>`);
+    const dia = dataNaFolha(fundo, "dia", app.hoje());
     fundo.querySelector("#gravar").addEventListener("click", () =>
-      tentar(x => c.informarSaldoAplicacao(x, nome, fundo.querySelector("#extrato").value, app.hoje()), app.redesenhar));
+      tentar(x => c.informarSaldoAplicacao(x, nome, fundo.querySelector("#extrato").value, dia()), app.redesenhar));
   });
 }
 
@@ -272,17 +307,21 @@ export function divida(estado) {
     const fundo = folha(`<b>Saldo da dívida</b>
       <div class="campo"><label for="saldo">Saldo</label><input id="saldo" type="text" inputmode="decimal" autocomplete="off"></div>
       <div class="campo"><label for="restantes">Parcelas que faltam</label><input id="restantes" type="text" inputmode="numeric" autocomplete="off"></div>
+      ${campoData("dia", "Data", app.hoje())}
       <p class="aviso" role="alert"></p><button class="principal" id="gravar">Guardar</button>`);
+    const dia = dataNaFolha(fundo, "dia", app.hoje());
     fundo.querySelector("#gravar").addEventListener("click", () => tentar(x => c.informarSaldoDivida(x, id,
-      { saldo: fundo.querySelector("#saldo").value, restantes: fundo.querySelector("#restantes").value, data: app.hoje() }), app.redesenhar));
+      { saldo: fundo.querySelector("#saldo").value, restantes: fundo.querySelector("#restantes").value, data: dia() }), app.redesenhar));
   });
   $("#amortizar")?.addEventListener("click", () => {
-    const fundo = folha(`<b>Amortizar</b><p class="leve">Entra como despesa paga hoje.</p>
+    const fundo = folha(`<b>Amortizar</b><p class="leve">Entra como despesa paga no dia escolhido.</p>
       <div class="campo"><label for="quanto">Valor</label><input id="quanto" type="text" inputmode="decimal" autocomplete="off"></div>
-      ${escolha("de-conta", "Conta", contas(), "", "Escolher")}${escolha("forma", "Forma", o.FORMAS, "Boleto")}
+      ${campoData("dia", "Data", app.hoje())}${escolha("de-conta", "Conta", contas(), "", "Escolher")}${escolha("forma", "Forma", o.FORMAS, "Boleto")}
       <p class="aviso" role="alert"></p><button class="principal" id="gravar">Amortizar</button>`);
-    fundo.querySelector("#gravar").addEventListener("click", () => tentar(x => c.amortizar(x, id, { data: app.hoje(),
-      valor: fundo.querySelector("#quanto").value, conta: fundo.querySelector("#de-conta").value, forma: fundo.querySelector("#forma").value }, r.mesDe(app.hoje())), app.redesenhar));
+    const dia = dataNaFolha(fundo, "dia", app.hoje());
+    const mesDoDia = () => { const meses = o.mesesPossiveis(app.dados, dia()); return meses.includes(app.mes) ? app.mes : meses[0]; };
+    fundo.querySelector("#gravar").addEventListener("click", () => tentar(x => c.amortizar(x, id, { data: dia(),
+      valor: fundo.querySelector("#quanto").value, conta: fundo.querySelector("#de-conta").value, forma: fundo.querySelector("#forma").value }, mesDoDia()), app.redesenhar));
   });
   $("#quitar").addEventListener("click", () => tentar(x => c.situacaoDivida(x, id, !quitada), app.redesenhar));
   $("#excluir").addEventListener("click", () => apagar("Excluir esta dívida e os saldos informados?", x => c.excluirDivida(x, id), app.voltar));
