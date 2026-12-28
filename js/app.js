@@ -7,9 +7,10 @@ import { mudar } from "./operacoes.js";
 import * as investir from "./contratos_telas.js";
 import * as ano from "./anual_telas.js";
 import { patrimonio } from "./anual.js";
+import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "5.3";
+const VERSAO = "5.4";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -263,6 +264,7 @@ function inicio() {
         <div class="atual" id="ver-extrato" role="button"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${s.previsto < 0 ? "sai" : ""}">${dinheiro(s.previsto)}</b>${s.previsto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
       <section class="quadro dois"><div id="ver-receber" role="button">↙ A receber<b class="entra">${dinheiro(s.receber)}</b></div><div id="ver-pagar" role="button">↗ A pagar<b class="sai">${dinheiro(s.pagar)}</b></div></section>
       ${lembrete()}
+      ${faltaComecar(dados, mes) ? `<section class="quadro"><button class="principal comecar" id="comecar">Começar ${nomeDoMes(mes).split(" ")[0]}</button></section>` : ""}
       ${graficos()}
       <section class="quadro proximos"><b>Próximos lançamentos</b><div class="rola">${lista.length ? lista.slice(0, 8).map(x =>
         `<div class="linha"><span>${diaMes(x.data)} · ${seguro(x.nome)}</span><span class="${x.entrada ? "entra" : ""}">${dinheiro(x.valor)}</span></div>`).join("")
@@ -448,6 +450,7 @@ function pintar() {
   }
   if (aba === "inicio") {
     $("#escolher-mes").addEventListener("click", contexto.escolherMes);
+    $("#comecar")?.addEventListener("click", () => ir({ nome: "comecar", mes }));
     $("#lembrete")?.addEventListener("click", () => { aba = "mais"; ir({ nome: "config" }); });
     const carrossel = $(".carrossel");
     carrossel.scrollLeft = pagina * carrossel.clientWidth;

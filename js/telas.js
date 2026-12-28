@@ -2,6 +2,7 @@
 import * as r from "./regras.js";
 import * as o from "./operacoes.js";
 import * as ct from "./contratos.js";
+import * as cm from "./comecar.js";
 import { icone } from "./icones.js";
 
 /** app = { dados, mes, hoje(), ir(sub), voltar(), salvar(acao), tela, dinheiro, seguro, diaMes, nomeDoMes } */
@@ -353,6 +354,61 @@ export function detalhe(estado) {
     f: { valor: numero(linha["Orçado"]), data: linha["Data"], mes: linha["Mês"], categoria: linha["Categoria"],
       descricao: linha["Descrição"], conta: linha["Conta"], forma: linha["Forma"] },
   }, true));
+}
+
+// ---------------------------------------------------------------- começar o mês
+export function comecar(estado) {
+  const t = app.dados, mes = estado.mes;
+  const itens = estado.itens ??= cm.proporMes(t, mes).map(i => ({ ...i, texto: numero(i.valor) }));
+  const nomeDe = i => i.onde === "orçamento" ? `Orçado · ${i.categoria}` : i.descricao || i.categoria;
+  const detalheDe = i => i.onde === "cartão" ? app.seguro(i.cartao) : app.diaMes(i.data);
+  const linhaDe = (i, n) => `<div class="proposta ${i.marcado ? "" : "fora"}">
+    <input type="checkbox" data-marcar="${n}" ${i.marcado ? "checked" : ""} aria-label="${app.seguro(nomeDe(i))}">
+    <span>${app.seguro(nomeDe(i))}${i.onde === "orçamento" ? "" : `<small>${detalheDe(i)} · ${i.onde === "lançamento"
+      ? `<button type="button" data-fixo="${n}">${i.fixo ? "fixo" : "não fixo"}</button>` : "fixo"}</small>`}</span>
+    <input type="text" data-valor="${n}" inputmode="decimal" autocomplete="off" value="${app.seguro(i.texto)}" class="${i.valor === null ? "sai" : ""}" aria-label="Valor"></div>`;
+  // os marcados vêm primeiro; a ordem não muda enquanto se marca e desmarca
+  itens.forEach(i => { i.ordem ??= i.marcado ? 0 : 1; });
+  const grupo = (titulo, serve) => {
+    const lista = itens.map((i, n) => [i, n]).filter(([i]) => serve(i))
+      .sort(([a], [b]) => a.ordem - b.ordem || r.semAcento(nomeDe(a)).localeCompare(r.semAcento(nomeDe(b))));
+    return lista.length ? `<section class="quadro"><b>${titulo}</b>${lista.map(([i, n]) => linhaDe(i, n)).join("")}</section>` : "";
+  };
+  app.tela.innerHTML = `${topo(`Começar ${app.nomeDoMes(mes).split(" ")[0]}`)}<main>
+    ${grupo("Receitas", i => i.onde === "lançamento" && i.tipo === "Entrada")}
+    ${grupo("Despesas", i => i.onde === "lançamento" && i.tipo === "Saída")}
+    ${grupo("Cartão: orçamento e compras fixas", i => i.onde !== "lançamento")
+      || (itens.length ? "" : '<section class="quadro"><p class="leve">Não há nada novo para copiar.</p></section>')}
+    <p class="leve meio">Contratos e dízimo entram sozinhos.</p></main>
+    <footer class="criar"><div id="totais"></div><p class="aviso" role="alert"></p><button class="principal" id="criar">Criar o mês</button></footer>`;
+  const totais = () => {
+    const v = cm.totaisDaProposta(t, mes, itens);
+    $("#totais").innerHTML = [["Receitas", v.receitas, "entra"], ["Despesas", v.despesas, "sai"], ["Sobra", v.resultado, v.resultado < 0 ? "sai" : ""]]
+      .map(([nome, valor, cor]) => `<span>${nome}<b class="${cor}">${app.dinheiro(valor)}</b></span>`).join("");
+  };
+  totais();
+  $("#voltar").addEventListener("click", app.voltar);
+  todos("[data-marcar]").forEach(c => c.addEventListener("change", () => {
+    itens[c.dataset.marcar].marcado = c.checked;
+    c.closest(".proposta").classList.toggle("fora", !c.checked);
+    totais();
+  }));
+  todos("[data-fixo]").forEach(b => b.addEventListener("click", () => {
+    const i = itens[b.dataset.fixo];
+    i.fixo = !i.fixo;
+    b.textContent = i.fixo ? "fixo" : "não fixo";
+  }));
+  todos("[data-valor]").forEach(c => c.addEventListener("input", () => {
+    const i = itens[c.dataset.valor];
+    i.texto = c.value;
+    try { i.valor = o.lerValor(c.value); } catch { i.valor = null; }
+    c.classList.toggle("sai", i.valor === null);
+    totais();
+  }));
+  $("#criar").addEventListener("click", async () => {
+    try { await app.salvar(x => cm.criarMes(x, mes, itens)); app.voltar(); }
+    catch (e) { $(".aviso").textContent = e.message; }
+  });
 }
 
 // ---------------------------------------------------------------- movimentos do mês
