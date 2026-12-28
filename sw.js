@@ -1,7 +1,7 @@
 // Guarda o programa no aparelho para abrir sem internet. Não guarda nem envia dados.
 // Ao publicar uma mudança, aumentar a versão aqui e em js/app.js.
-const VERSAO = "money-1.4";
-const ARQUIVOS = ["./", "index.html", "estilo.css", "manifest.webmanifest", "js/app.js", "js/backup.js", "js/guardar.js", "js/planilha.js", "js/regras.js", "icones/icone-180.png", "icones/icone-192.png", "icones/icone-512.png"];
+const VERSAO = "money-2.0";
+const ARQUIVOS = ["./", "index.html", "estilo.css", "manifest.webmanifest", "js/app.js", "js/backup.js", "js/guardar.js", "js/operacoes.js", "js/telas.js", "js/planilha.js", "js/regras.js", "icones/icone-180.png", "icones/icone-192.png", "icones/icone-512.png"];
 
 self.addEventListener("install", e => e.waitUntil(
   caches.open(VERSAO).then(c => c.addAll(ARQUIVOS.map(a => new Request(a, { cache: "reload" }))))));

@@ -98,28 +98,28 @@ export const contas = t => t["Contas"].map(r => r["Conta"]);
 
 export function movimentos(t, conta) {
   const alvo = semAcento(conta), saida = [];
-  const somar = (nome, data, valor, descricao, categoria = "") => {
-    if (semAcento(nome) === alvo && valor) saida.push({ data, valor: centavos(valor), descricao, categoria });
+  const somar = (nome, data, valor, descricao, origem, categoria = "") => {
+    if (semAcento(nome) === alvo && valor) saida.push({ data, valor: centavos(valor), descricao, origem, categoria });
   };
   const pelo = new Set();
   for (const r of t["Lançamentos"]) if (r["Confirmado"]) {
     pelo.add(r["ID"]);
-    somar(r["Conta"], r["Data pagamento"] || r["Data"], (r["Tipo"] === "Entrada" ? 1 : -1) * (r["Realizado"] || 0), r["Descrição"] || r["Categoria"], r["Categoria"]);
+    somar(r["Conta"], r["Data pagamento"] || r["Data"], (r["Tipo"] === "Entrada" ? 1 : -1) * (r["Realizado"] || 0), r["Descrição"] || r["Categoria"], ["Lançamentos", r["ID"]], r["Categoria"]);
   }
-  for (const r of t["Faturas"]) somar(r["Conta"], r["Data pagamento"], -(r["Valor pago"] || 0), `Fatura ${r["Cartão"]} ${r["Fatura"]}`);
+  for (const r of t["Faturas"]) somar(r["Conta"], r["Data pagamento"], -(r["Valor pago"] || 0), `Fatura ${r["Cartão"]} ${r["Fatura"]}`, ["Faturas"]);
   for (const r of t["Mov Aplicações"]) {
     if (r["Tipo"] === "Rendimento" || pelo.has(r["Lançamento"])) continue;
-    somar(r["Conta"], r["Data"], (r["Tipo"] === "Resgate" ? 1 : -1) * r["Valor"], `${r["Tipo"]} ${r["Aplicação"]}`);
+    somar(r["Conta"], r["Data"], (r["Tipo"] === "Resgate" ? 1 : -1) * r["Valor"], `${r["Tipo"]} ${r["Aplicação"]}`, ["Mov Aplicações", r["ID"]]);
   }
   for (const r of t["Transferências"]) {
-    somar(r["De"], r["Data"], -r["Valor"], r["Descrição"] || `Transferência para ${r["Para"]}`);
-    somar(r["Para"], r["Data"], r["Valor"], r["Descrição"] || `Transferência de ${r["De"]}`);
+    somar(r["De"], r["Data"], -r["Valor"], r["Descrição"] || `Transferência para ${r["Para"]}`, ["Transferências", r["ID"]]);
+    somar(r["Para"], r["Data"], r["Valor"], r["Descrição"] || `Transferência de ${r["De"]}`, ["Transferências", r["ID"]]);
   }
   for (const r of t["Reembolsos"]) {
-    somar(r["Conta"], r["Data"], -r["Valor"], r["Descrição"]);
-    if (r["Data devolução"]) somar(r["Conta devolução"], r["Data devolução"], r["Valor"], `Reembolso: ${r["Descrição"]}`);
+    somar(r["Conta"], r["Data"], -r["Valor"], r["Descrição"], ["Reembolsos"]);
+    if (r["Data devolução"]) somar(r["Conta devolução"], r["Data devolução"], r["Valor"], `Reembolso: ${r["Descrição"]}`, ["Reembolsos"]);
   }
-  for (const r of t["Ajustes de Saldo"]) somar(r["Conta"], r["Data"], r["Valor"], r["Descrição"] || "Ajuste de saldo");
+  for (const r of t["Ajustes de Saldo"]) somar(r["Conta"], r["Data"], r["Valor"], r["Descrição"] || "Ajuste de saldo", ["Ajustes de Saldo", r["ID"]]);
   return saida.sort((a, b) => (a.data || "").localeCompare(b.data || ""));
 }
 
@@ -225,4 +225,11 @@ export function proximos(t, mes) {
 export function mesInicial(t, hoje) {
   const meses = [...new Set([...t["Lançamentos"].map(r => r["Mês"]), ...t["Cartão Compras"].map(r => r["Fatura"])])].sort();
   return meses.find(m => t["Lançamentos"].some(r => r["Mês"] === m && !r["Confirmado"]) || faturasEmAberto(t, m) > 0) || mesDe(hoje);
+}
+
+/** O mês fechado mais recente (tudo confirmado e faturas pagas), ou "". */
+export function ultimoMesFechado(t, hoje) {
+  const meses = new Set([...t["Lançamentos"].map(r => r["Mês"]), ...t["Cartão Compras"].map(r => r["Fatura"])]);
+  return [...meses].filter(m => m <= mesDe(hoje)).sort().reverse()
+    .find(m => !t["Lançamentos"].some(r => r["Mês"] === m && !r["Confirmado"]) && !faturasEmAberto(t, m)) || "";
 }

@@ -2,12 +2,16 @@ import { lerPlanilha } from "./planilha.js";
 import * as r from "./regras.js";
 import { ler, gravar, embaralhar, confere } from "./guardar.js";
 import { montarBackup } from "./backup.js";
+import * as telas from "./telas.js";
+import { mudar } from "./operacoes.js";
 
-const VERSAO = "1.4";
+const VERSAO = "2.0";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
-let dados = null, mes = null, aba = "inicio", pagina = 0, ultimoBackup = null, temCodigo = false;
+let dados = null, mes = null, aba = "inicio", pagina = 0, ultimoBackup = null, temCodigo = false, sub = null, mesDoBackup = "";
+const pilha = [];
+const listaEstado = { filtro: "Todos" };
 
 const dinheiro = v => (v < 0 ? "− " : "") + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nomeDoMes = m => `${MESES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
@@ -131,6 +135,8 @@ export async function importar(arquivo) {
   dados = novos;
   mes = r.mesInicial(dados, hoje());
   aba = "inicio";
+  sub = null;
+  pilha.length = 0;
   desenhar();
 }
 
@@ -150,6 +156,7 @@ function ligarArquivo() {
 async function abrirDados() {
   dados = await ler("dados") || null;
   ultimoBackup = await ler("backup") || null;
+  mesDoBackup = await ler("mesDoBackup") || "";
   if (!dados) {
     mostrar(`<div class="centro"><div class="cartao"><b>Traga a sua planilha</b>
       <p>Ela é lida só neste aparelho.</p>${campoDeArquivo}<p>Versão ${VERSAO}</p></div></div>`);
@@ -217,8 +224,8 @@ function inicio() {
   return `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header>
     <main>
       <section class="quadro saldos"><div><b>${dinheiro(inicial)}</b>Inicial</div>
-        <div class="atual"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${s.previsto < 0 ? "sai" : ""}">${dinheiro(s.previsto)}</b>${s.previsto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
-      <section class="quadro dois"><div>↙ A receber<b class="entra">${dinheiro(s.receber)}</b></div><div>↗ A pagar<b class="sai">${dinheiro(s.pagar)}</b></div></section>
+        <div class="atual" id="ver-extrato" role="button"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${s.previsto < 0 ? "sai" : ""}">${dinheiro(s.previsto)}</b>${s.previsto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
+      <section class="quadro dois"><div id="ver-receber" role="button">↙ A receber<b class="entra">${dinheiro(s.receber)}</b></div><div id="ver-pagar" role="button">↗ A pagar<b class="sai">${dinheiro(s.pagar)}</b></div></section>
       ${lembrete()}
       ${graficos()}
       <section class="quadro"><b>Próximos lançamentos</b>${lista.length ? lista.slice(0, 8).map(x =>
@@ -227,8 +234,12 @@ function inicio() {
     </main>`;
 }
 
-const lembrete = () => ultimoBackup && r.mesDe(ultimoBackup) === r.mesDe(hoje()) ? "" :
-  `<section class="quadro"><button class="ligacao" id="lembrete">Faça o backup deste mês ›</button></section>`;
+// o aviso só aparece quando um mês fecha e ainda não foi feito o backup depois disso
+function lembrete() {
+  const fechado = r.ultimoMesFechado(dados, hoje());
+  if (!fechado || fechado <= mesDoBackup) return "";
+  return `<section class="quadro"><button class="ligacao" id="lembrete">${nomeDoMes(fechado)} fechou. Faça o backup ›</button></section>`;
+}
 
 async function fazerBackup() {
   const aviso = $("#aviso-backup");
@@ -243,6 +254,8 @@ async function fazerBackup() {
     }
     ultimoBackup = hoje();
     await gravar("backup", ultimoBackup);
+    mesDoBackup = r.ultimoMesFechado(dados, ultimoBackup);
+    await gravar("mesDoBackup", mesDoBackup);
     desenhar();
   } catch (erro) {
     // fechar a tela de compartilhar sem escolher não é erro
@@ -253,6 +266,7 @@ async function fazerBackup() {
 function mais() {
   const escuro = document.documentElement.dataset.tema === "escuro";
   return `<header class="topo"><span></span>Mais<span></span></header><main>
+    <section class="quadro"><button class="item" id="extrato">Extrato dos bancos</button></section>
     <section class="quadro"><label class="linha">Modo escuro<input type="checkbox" id="escuro" role="switch" ${escuro ? "checked" : ""}></label></section>
     <section class="quadro"><label class="linha">Pedir código ao abrir<input type="checkbox" id="pedir" role="switch" ${temCodigo ? "checked" : ""}></label>
     ${temCodigo ? '<button class="ligacao" id="trocar">Trocar código</button>' : ""}</section>
@@ -263,11 +277,63 @@ function mais() {
     ${registro ? '<button class="ligacao" id="procurar">Procurar atualização</button><p class="leve" id="resposta"></p>' : ""}</section></main>`;
 }
 
+/** Abre uma tela por cima (lançar, detalhe, extrato). Com trocar, substitui a atual. */
+function ir(nova, trocar = false) {
+  if (!trocar) pilha.push(sub);
+  sub = nova;
+  desenhar();
+  scrollTo(0, 0);
+}
+function voltar() {
+  sub = pilha.pop() || null;
+  desenhar();
+}
+
+telas.ligar({
+  tela, dinheiro, seguro, diaMes, nomeDoMes, hoje, ir, voltar,
+  get dados() { return dados; },
+  get mes() { return mes; },
+  mudarMes(n) { mes = r.mesMais(mes, n); desenhar(); },
+  async salvar(acao) {
+    const [novos] = mudar(dados, acao);
+    await gravar("dados", novos);
+    dados = novos;
+  },
+});
+
+function ligarBarra() {
+  tela.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
+    aba = b.dataset.aba;
+    sub = null;
+    pilha.length = 0;
+    desenhar();
+  }));
+}
+
+function botaoDeLancar() {
+  const botao = Object.assign(document.createElement("button"), { id: "novo", className: "mais-botao", textContent: "+" });
+  botao.setAttribute("aria-label", "Lançar");
+  botao.addEventListener("click", () => ir({ nome: "lancar" }));
+  tela.append(botao);
+}
+
 function desenhar() {
-  const emBreve = `<header class="topo"><span></span>${aba === "lista" ? "Movimentos" : "Cartão"}<span></span></header>
+  if (sub) {
+    telas[sub.nome](sub);
+    tela.insertAdjacentHTML("beforeend", barra());
+    return ligarBarra();
+  }
+  if (aba === "lista") {
+    telas.movimentos(listaEstado);
+    tela.insertAdjacentHTML("beforeend", barra());
+    botaoDeLancar();
+    return ligarBarra();
+  }
+  const emBreve = `<header class="topo"><span></span>Cartão<span></span></header>
     <main><section class="quadro"><p class="leve">Esta tela vem na próxima parte.</p></section></main>`;
   mostrar((aba === "inicio" ? inicio() : aba === "mais" ? mais() : emBreve) + barra());
-  tela.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => { aba = b.dataset.aba; desenhar(); }));
+  ligarBarra();
+  if (aba === "inicio") botaoDeLancar();
   if (aba === "inicio") {
     $("#antes").addEventListener("click", () => { mes = r.mesMais(mes, -1); desenhar(); });
     $("#depois").addEventListener("click", () => { mes = r.mesMais(mes, 1); desenhar(); });
@@ -279,8 +345,15 @@ function desenhar() {
       tela.querySelectorAll(".pontos i").forEach((p, i) => p.classList.toggle("este", i === pagina));
     });
   }
+  if (aba === "inicio") {
+    const lista = filtro => { listaEstado.filtro = filtro; aba = "lista"; desenhar(); };
+    $("#ver-extrato").addEventListener("click", () => ir({ nome: "extrato" }));
+    $("#ver-receber").addEventListener("click", () => lista("A receber"));
+    $("#ver-pagar").addEventListener("click", () => lista("A pagar"));
+  }
   if (aba === "mais") {
     ligarArquivo();
+    $("#extrato").addEventListener("click", () => ir({ nome: "extrato" }));
     $("#backup").addEventListener("click", fazerBackup);
     $("#pedir").addEventListener("change", e => {
       if (e.target.checked) return criarCodigo(desenhar, desenhar);
