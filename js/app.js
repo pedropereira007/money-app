@@ -6,11 +6,12 @@ import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 import * as investir from "./contratos_telas.js";
 
-const VERSAO = "4.2";
+const VERSAO = "4.3";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
 let dados = null, mes = null, aba = "inicio", pagina = 0, ultimoBackup = null, temCodigo = false, sub = null, mesDoBackup = "";
+let conferencia = {};
 const pilha = [];
 const listaEstado = { filtro: "Todos" };
 const cartaoEstado = {};
@@ -171,6 +172,7 @@ async function abrirDados() {
   dados = await ler("dados") || null;
   ultimoBackup = await ler("backup") || null;
   mesDoBackup = await ler("mesDoBackup") || "";
+  conferencia = await ler("conferencia") || {};
   if (!dados) {
     mostrar(`<div class="centro"><div class="cartao"><b>Traga a sua planilha</b>
       <p>Ela é lida só neste aparelho.</p>${campoDeArquivo}<p>Versão ${VERSAO}</p></div></div>`);
@@ -295,7 +297,7 @@ function mais() {
 function configuracoes() {
   const escuro = document.documentElement.dataset.tema === "escuro";
   const ultimo = ultimoBackup ? `Último: ${diaMes(ultimoBackup)}/${ultimoBackup.slice(0, 4)}` : "Nenhum backup ainda.";
-  return `<header class="topo"><button id="voltar" aria-label="Voltar">‹</button>Configurações<span></span></header><main>
+  return `<header class="topo"><button id="voltar"><b>‹ Voltar</b></button>Configurações<span></span></header><main>
     <section class="quadro lista">${chave("escuro", "Modo escuro", escuro)}${chave("pedir", "Pedir código ao abrir", temCodigo)}
     ${temCodigo ? opcao("trocar", "Trocar código") : ""}</section>
     <section class="quadro lista">${opcao("backup", "Fazer backup", { abaixo: ultimo })}
@@ -322,6 +324,8 @@ const contexto = {
   get dados() { return dados; },
   get mes() { return mes; },
   mudarMes(n) { mes = r.mesMais(mes, n); desenhar(); },
+  get conferencia() { return conferencia; },
+  guardarConferencia(chave, valor) { conferencia = { ...conferencia, [chave]: valor }; return gravar("conferencia", conferencia); },
   async salvar(acao) {
     const [novos] = mudar(dados, acao, hoje());
     await gravar("dados", novos);

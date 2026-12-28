@@ -11,7 +11,7 @@ export const ligar = contexto => { app = contexto; };
 const $ = s => app.tela.querySelector(s);
 const todos = s => [...app.tela.querySelectorAll(s)];
 export const dataBR = d => d ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "Escolher";
-export const topo = (titulo, direita = "<span></span>") => `<header class="topo"><button id="voltar" aria-label="Voltar">‹</button>${titulo}${direita}</header>`;
+export const topo = (titulo, direita = "<span></span>") => `<header class="topo"><button id="voltar"><b>‹ Voltar</b></button>${titulo}${direita}</header>`;
 const LAPIS = '<button id="lapis" aria-label="Editar a compra toda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"/></svg></button>';
 // "Desp. Lazer" vira "Lazer" na linha de baixo
 const curta = c => app.seguro(String(c || "").replace(/^(Desp|Rec)\.\s*/, ""));
@@ -229,7 +229,8 @@ export function cartao(estado) {
       <p class="leve meio">${fecha ? "Fecha " + app.diaMes(fecha) : ""}${vence ? " · Vence " + app.diaMes(vence) : ""}</p>
       ${pago && falta ? `<p class="leve meio">Falta pagar ${app.dinheiro(falta)}</p>` : ""}
       ${falta ? '<button class="principal" id="pagar">Pagar fatura</button>' : ""}
-      ${pago ? '<button class="ligacao meio largo" id="desfazer">Desfazer pagamento</button>' : ""}</section>
+      ${pago ? '<button class="ligacao meio largo" id="desfazer">Desfazer pagamento</button>' : ""}
+      ${nome ? '<button class="ligacao contorno" id="conferir">Conferir fatura</button>' : ""}</section>
     <section class="quadro"><b>${itens.length} ${itens.length === 1 ? "compra" : "compras"}</b>${itens.map(c => `<button class="registro" data-compra="${c["ID"]}">
       ${icone(c["Categoria"])}<span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${app.diaMes(c["Data"])} · ${curta(c["Categoria"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
       <span>${app.dinheiro(c["Valor"])}</span></button>`).join("") || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>
@@ -243,13 +244,8 @@ export function cartao(estado) {
     if (confirm("Desfazer o pagamento desta fatura? O saldo da conta volta."))
       app.salvar(x => o.desfazerFatura(x, mes, nome)).then(app.redesenhar, e => alert(e.message));
   });
-  todos("[data-compra]").forEach(b => b.addEventListener("click", () => {
-    const id = Number(b.dataset.compra);
-    const c = app.dados["Cartão Compras"].find(x => x["ID"] === id);
-    app.ir({ nome: "lancar", tipo: "Cartão", id, f: {
-      valor: numero(Math.abs(c["Valor"])), estorno: c["Valor"] < 0, data: c["Data"], cartao: c["Cartão"], fatura: c["Fatura"],
-      faturaEscolhida: true, parcelas: 1, categoria: c["Categoria"], descricao: c["Descrição"], fixo: c["Fixo"] } });
-  }));
+  todos("[data-compra]").forEach(b => b.addEventListener("click", () => abrirCompra(Number(b.dataset.compra))));
+  $("#conferir")?.addEventListener("click", () => app.ir({ nome: "conferir", cartao: nome, fatura: mes }));
   todos("[data-orcar]").forEach(b => b.addEventListener("click", () => orcar(mes, b.dataset.orcar)));
 }
 
@@ -402,4 +398,75 @@ function ajuste(conta, depois) {
     try { await app.salvar(t => o.ajustarSaldo(t, conta, campo.value, hoje)); fundo.remove(); depois(); }
     catch (e) { previa.textContent = e.message; }
   });
+}
+
+function abrirCompra(id) {
+  const c = app.dados["Cartão Compras"].find(x => x["ID"] === id);
+  app.ir({ nome: "lancar", tipo: "Cartão", id, f: {
+    valor: numero(Math.abs(c["Valor"])), estorno: c["Valor"] < 0, data: c["Data"], cartao: c["Cartão"], fatura: c["Fatura"],
+    faturaEscolhida: true, parcelas: 1, categoria: c["Categoria"], descricao: c["Descrição"], fixo: c["Fixo"] } });
+}
+
+// ---------------------------------------------------------------- conferir a fatura com a do banco
+// As marcas e o valor do banco ficam só neste aparelho; não mudam nenhum dado.
+const diasEntre = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
+
+export function conferir(estado) {
+  const t = app.dados, { cartao, fatura } = estado, chave = `${fatura}|${cartao}`;
+  const doCartao = m => r.compras(t, m).filter(c => r.semAcento(c["Cartão"]) === r.semAcento(cartao));
+  const itens = doCartao(fatura).sort((a, b) => (a["Data"] || "").localeCompare(b["Data"] || "") || a["ID"] - b["ID"]);
+  const total = r.totalFatura(t, fatura, cartao);
+  const guardado = app.conferencia[chave] || { banco: "", marcas: [] };
+  const marcas = new Set(guardado.marcas);
+  // se o valor ou a data mudarem, a marca cai
+  const assinatura = c => `${c["ID"]}|${c["Valor"]}|${c["Data"]}`;
+  const fechos = [fatura, r.mesMais(fatura, -1)].map(m => o.datasDaFatura(t, cartao, m)[0]).filter(Boolean);
+  const nomeDa = c => c["Descrição"] || c["Categoria"];
+  const repetida = c => itens.some(x => x !== c && x["Valor"] === c["Valor"] && x["Data"] === c["Data"]);
+  const lido = () => { try { return guardado.banco === "" ? null : o.lerValor(guardado.banco); } catch { return null; } };
+  const diferenca = () => lido() === null ? null : r.centavos(lido() - total);
+  const avisos = c => [repetida(c) && "pode estar repetida",
+    diferenca() && r.centavos(c["Valor"] + diferenca()) === 0 && "mesmo valor da diferença",
+    c["Data"] && fechos.some(d => diasEntre(c["Data"], d) <= 2) && "perto do fechamento"].filter(Boolean);
+
+  app.tela.innerHTML = `${topo("Conferir fatura")}<main>
+    <section class="quadro formulario"><p class="leve meio">${app.seguro(cartao)} · ${app.nomeDoMes(fatura)}</p>
+      ${campoValor(app.seguro(guardado.banco), "Valor na fatura do banco")}
+      <div class="linha"><span>Lançado no app</span><span>${app.dinheiro(total)}</span></div>
+      <div class="linha forte" id="resultado" aria-live="polite"></div></section>
+    <div id="dicas"></div>
+    <section class="quadro">${itens.map((c, i) => `<div class="conferida"><label><input type="checkbox" class="marca" data-i="${i}" ${marcas.has(assinatura(c)) ? "checked" : ""}>
+      <span>${app.seguro(nomeDa(c))}<small></small></span><b>${app.dinheiro(c["Valor"])}</b></label><button data-compra="${c["ID"]}" aria-label="Abrir a compra">›</button></div>`).join("")
+      || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>
+    <section class="quadro"><div class="linha"><span>Marcadas</span><span id="marcadas"></span></div>
+      <button class="principal" id="lancar-falta">Lançar compra que falta</button></section></main>`;
+
+  const atualizar = () => {
+    const d = diferenca();
+    $("#resultado").innerHTML = d === null ? '<span class="leve">Digite o valor para ver a diferença.</span><span></span>'
+      : d === 0 ? '<span class="entra">✓ Confere</span><span></span>'
+      : `<span>${d > 0 ? "Falta lançar" : "Sobrando no app"}</span><span class="sai">${app.dinheiro(Math.abs(d))}</span>`;
+    // o que falta pode ter ido para a fatura vizinha
+    const fora = d > 0 ? [-1, 1].flatMap(n => doCartao(r.mesMais(fatura, n))).filter(c => c["Valor"] === d) : [];
+    $("#dicas").innerHTML = fora.map(c => `<p class="dica">${app.seguro(nomeDa(c))}, de ${app.diaMes(c["Data"])}, tem esse valor e está na fatura de ${app.nomeDoMes(c["Fatura"])}.
+      <button class="ligacao" data-compra="${c["ID"]}">Abrir</button></p>`).join("");
+    $("#dicas").querySelectorAll("[data-compra]").forEach(b => b.addEventListener("click", () => abrirCompra(Number(b.dataset.compra))));
+    todos(".conferida small").forEach((s, i) => { s.textContent = [app.diaMes(itens[i]["Data"]), ...avisos(itens[i])].join(" · "); });
+    const feitas = itens.filter(c => marcas.has(assinatura(c)));
+    $("#marcadas").textContent = `${feitas.length} de ${itens.length} · ${app.dinheiro(r.centavos(feitas.reduce((s, c) => s + c["Valor"], 0)))}`;
+  };
+  const guardar = () => app.guardarConferencia(chave, { banco: guardado.banco, marcas: [...marcas] });
+
+  $("#voltar").addEventListener("click", app.voltar);
+  $("#valor").addEventListener("input", e => { guardado.banco = e.target.value.trim(); atualizar(); guardar(); });
+  todos(".marca").forEach(m => m.addEventListener("change", () => {
+    marcas[m.checked ? "add" : "delete"](assinatura(itens[m.dataset.i]));
+    atualizar();
+    guardar();
+  }));
+  todos(".conferida [data-compra]").forEach(b => b.addEventListener("click", () => abrirCompra(Number(b.dataset.compra))));
+  $("#lancar-falta").addEventListener("click", () => app.ir({ nome: "lancar", tipo: "Cartão", f: {
+    valor: "", data: app.hoje(), mes: null, categoria: "", descricao: "", paguei: false, conta: "", forma: "", de: "", para: "",
+    aplicacao: "", movimento: "Aplicação", cartao, fatura, faturaEscolhida: true } }));
+  atualizar();
 }

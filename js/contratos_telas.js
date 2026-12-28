@@ -76,22 +76,22 @@ export function contrato(estado) {
   const t = app.dados, k = t["Contratos"].find(x => x["ID"] === estado.id);
   if (!k) return app.voltar();
   const id = k["ID"], lista = c.parcelas(t, id), saldo = c.saldoDevedor(t, id), ativo = k["Situação"] !== "Renegociado";
-  const abertas = lista.filter(p => p.situacao === "A receber" || p.situacao === "Parcial");
-  const feitas = lista.filter(p => !abertas.includes(p)).reverse();
-  const parcela = p => linha(`data-parcela="${p.numero}"`, `Parcela ${p.numero}`, dataBR(p.data),
-    app.dinheiro(abertas.includes(p) ? p.aberto : p.recebido) + selo(!abertas.includes(p), p.situacao === "Parcial" ? "Parcial" : abertas.includes(p) ? "A receber" : "Recebida"));
+  // todas numa lista só, em ordem, como no computador
+  const parcela = p => {
+    const aberta = p.situacao === "A receber" || p.situacao === "Parcial";
+    return linha(`data-parcela="${p.numero}"`, `Parcela ${p.numero}`,
+      `${dataBR(p.data)}<br>juros ${app.dinheiro(p.juros)} · capital ${app.dinheiro(p.capital)}`,
+      app.dinheiro(aberta ? p.aberto : p.recebido) + selo(!aberta, p.situacao));
+  };
   const avulsas = c.linhasDoContrato(t, id).filter(x => !x["Parcela"]);
   const passos = k["Tipo"] === "Só juros" ? c.passos(t, id).reverse() : [];
-  const mostrar = estado.todas ? abertas : abertas.slice(0, 6);
   pintar(c.codigo(id), `
     <section class="quadro"><b>${app.seguro(k["Nome"])}</b>
       <p class="leve">${k["Tipo"]}${k["Tipo"] === "Só capital" ? "" : ` · ${taxaBR(k["Taxa (% ao mês)"])}% ao mês`} · ${app.dinheiro(k["Capital"])}${ativo ? "" : " · Renegociado"}</p>
       <div class="linha"><span>Saldo devedor</span><b class="grande">${app.dinheiro(saldo)}</b></div>
       ${k["Parcelas"] ? `<progress class="entra" max="${k["Parcelas"]}" value="${recebidas(lista)}"></progress><p class="leve">${recebidas(lista)} de ${k["Parcelas"]} parcelas recebidas</p>` : ""}
       ${k["Anotações"] ? `<p class="leve">${app.seguro(k["Anotações"])}</p>` : ""}</section>
-    <section class="quadro"><b>A receber</b>${mostrar.map(parcela).join("") || '<p class="leve">Nada a receber.</p>'}
-      ${abertas.length > mostrar.length ? `<button class="ligacao meio largo" id="todas">Ver todas (${abertas.length})</button>` : ""}</section>
-    ${feitas.length ? `<section class="quadro"><details><summary>Recebidas (${feitas.length})</summary>${feitas.map(parcela).join("")}</details></section>` : ""}
+    <section class="quadro"><b>Parcelas</b>${lista.map(parcela).join("") || '<p class="leve">Nenhuma parcela ainda.</p>'}</section>
     ${k["Tipo"] === "Só juros" && passos.length ? `<section class="quadro"><b>Passos</b><p class="leve">Toque para excluir.</p>${passos.map(e => linha(`data-etapa="${e["ID"]}"`, e["Tipo"],
       `${dataBR(e["Data"])}${e["Descrição"] ? " · " + app.seguro(e["Descrição"]) : ""}`, `${app.dinheiro(e["Valor"])}<small>restou ${app.dinheiro(e.restou)}</small>`)).join("")}</section>` : ""}
     ${k["Tipo"] !== "Só juros" && avulsas.length ? `<section class="quadro"><b>Capital devolvido</b><p class="leve">Toque para desfazer.</p>${avulsas.map(x => linha(`data-capital="${x["ID"]}"`, "Devolução de capital",
@@ -103,7 +103,6 @@ export function contrato(estado) {
       <button class="item sai" id="excluir">Excluir contrato</button></section>`);
   todos("[data-parcela]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "parcela", id, numero: Number(b.dataset.parcela) })));
   todos("[data-modo]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "capital", id, modo: b.dataset.modo })));
-  $("#todas")?.addEventListener("click", () => { estado.todas = true; app.redesenhar(); });
   $("#alterar")?.addEventListener("click", () => app.ir({ nome: "formContrato", id }));
   $("#renegociar")?.addEventListener("click", () => app.ir({ nome: "formContrato", id, renegociar: true }));
   $("#excluir").addEventListener("click", () => perguntar("Excluir este contrato e as parcelas dele?", x => c.excluirContrato(x, id), app.voltar));
