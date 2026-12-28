@@ -1,10 +1,11 @@
 // O que muda os dados. Mesmas regras do banco.py do computador.
 // Cada função trabalha numa cópia (mudar), e só grava se tudo der certo.
 import { semAcento, centavos, mesDe, mesMais, diaNoMes, saldo, movimentos, compras, totalFatura, faltaNaFatura } from "./regras.js";
+import { refazerContratos } from "./contratos.js";
 
 export const FORMAS = ["Pix", "Boleto", "Débito", "Dinheiro", "Outro"];
 const erro = m => { throw new Error(m); };
-const novoId = (t, aba) => t[aba].reduce((m, r) => Math.max(m, r["ID"] || 0), 0) + 1;
+export const novoId = (t, aba) => t[aba].reduce((m, r) => Math.max(m, r["ID"] || 0), 0) + 1;
 export const achar = (t, aba, id) => t[aba].find(r => r["ID"] === id) || erro("Esse registro não existe mais.");
 
 export function lerValor(texto) {
@@ -80,18 +81,19 @@ export function refazerDizimo(t) {
 }
 
 /** Faz a mudança numa cópia. Se der erro, nada muda. */
-export function mudar(t, acao) {
+export function mudar(t, acao, hoje) {
   const copia = structuredClone(t);
   const resultado = acao(copia);
+  refazerContratos(copia, hoje);
   refazerDizimo(copia);
   return [copia, resultado];
 }
 
 // ---- lançamentos
-const categoriaDe = (t, nome, tipo) =>
+export const categoriaDe = (t, nome, tipo) =>
   t["Categorias"].find(r => semAcento(r["Categoria"]) === semAcento(nome) && r["Tipo"] === tipo)
   || erro("Escolha uma categoria.");
-const contaDe = (t, nome) => (t["Contas"].find(r => semAcento(r["Conta"]) === semAcento(nome)) || erro("Escolha a conta."))["Conta"];
+export const contaDe = (t, nome) => (t["Contas"].find(r => semAcento(r["Conta"]) === semAcento(nome)) || erro("Escolha a conta."))["Conta"];
 const forma = f => !f || FORMAS.includes(f) ? f || "" : erro("Forma de pagamento inválida.");
 
 function campos(t, c) {

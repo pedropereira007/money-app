@@ -168,3 +168,10 @@ main.fixa > section.proximos { flex:0 1 auto; min-height:104px; display:flex; fl
 /* telas do código no alto: o teclado do celular ocupa a parte de baixo */
 #tela > .centro.alto { align-items:flex-start; padding-top:calc(20px + env(safe-area-inset-top)); padding-bottom:45vh; }
 .ligacao.contorno { border:1px solid var(--traco); border-radius:12px; padding:8px 0; width:100%; }
+
+/* investimentos */
+.topo #novo-item { font-size:22px; }
+summary { padding:8px 0; color:var(--botao); cursor:pointer; }
+:root[data-tema="escuro"] summary { color:var(--entra); }
+.quadro progress { width:100%; }
+.linha.forte { font-weight:600; border-top:1px solid var(--traco); padding-top:4px; }

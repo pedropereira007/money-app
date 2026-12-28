@@ -4,8 +4,9 @@ import { ler, gravar, embaralhar, confere } from "./guardar.js";
 import { montarBackup } from "./backup.js";
 import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
+import * as investir from "./contratos_telas.js";
 
-const VERSAO = "3.4";
+const VERSAO = "4.0";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -145,6 +146,7 @@ export async function importar(arquivo) {
   const novos = r.montarDados(await lerPlanilha(await arquivo.arrayBuffer()));
   await gravar("dados", novos);
   dados = novos;
+  await atualizar();
   mes = r.mesInicial(dados, hoje());
   aba = "inicio";
   sub = null;
@@ -174,6 +176,7 @@ async function abrirDados() {
       <p>Ela é lida só neste aparelho.</p>${campoDeArquivo}<p>Versão ${VERSAO}</p></div></div>`);
     return ligarArquivo();
   }
+  await atualizar();
   mes = r.mesInicial(dados, hoje());
   desenhar();
 }
@@ -278,7 +281,7 @@ async function fazerBackup() {
 function mais() {
   const escuro = document.documentElement.dataset.tema === "escuro";
   return `<header class="topo"><span></span>Mais<span></span></header><main>
-    <section class="quadro"><button class="item" id="extrato">Extrato dos bancos</button></section>
+    <section class="quadro"><button class="item" id="extrato">Extrato dos bancos</button><button class="item" id="investimentos">Investimentos e contratos</button></section>
     <section class="quadro"><label class="linha">Modo escuro<input type="checkbox" id="escuro" role="switch" ${escuro ? "checked" : ""}></label></section>
     <section class="quadro"><label class="linha">Pedir código ao abrir<input type="checkbox" id="pedir" role="switch" ${temCodigo ? "checked" : ""}></label>
     ${temCodigo ? '<button class="ligacao" id="trocar">Trocar código</button>' : ""}</section>
@@ -300,18 +303,31 @@ function voltar() {
   desenhar();
 }
 
-telas.ligar({
+const contexto = {
   tela, dinheiro, seguro, diaMes, nomeDoMes, hoje, ir, voltar, redesenhar: () => desenhar(),
   abrirCartao(nome) { cartaoEstado.cartao = nome; aba = "cartao"; sub = null; pilha.length = 0; desenhar(); },
   get dados() { return dados; },
   get mes() { return mes; },
   mudarMes(n) { mes = r.mesMais(mes, n); desenhar(); },
   async salvar(acao) {
-    const [novos] = mudar(dados, acao);
+    const [novos] = mudar(dados, acao, hoje());
     await gravar("dados", novos);
     dados = novos;
   },
-});
+};
+telas.ligar(contexto);
+investir.ligar(contexto);
+const TELAS = { ...telas, ...investir };
+
+// parcelas de contrato e dízimo que entram sozinhos, como o computador faz ao abrir
+async function atualizar() {
+  try {
+    const [novos] = mudar(dados, () => {}, hoje());
+    if (JSON.stringify(novos) === JSON.stringify(dados)) return;
+    await gravar("dados", novos);
+    dados = novos;
+  } catch (e) { console.error(e); }
+}
 
 function ligarBarra() {
   tela.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
@@ -361,7 +377,7 @@ function desenhar() {
 
 function pintar() {
   if (sub) {
-    telas[sub.nome](sub);
+    TELAS[sub.nome](sub);
     tela.insertAdjacentHTML("beforeend", barra());
     return ligarBarra();
   }
@@ -405,6 +421,7 @@ function pintar() {
   if (aba === "mais") {
     ligarArquivo();
     $("#extrato").addEventListener("click", () => ir({ nome: "extrato" }));
+    $("#investimentos").addEventListener("click", () => ir({ nome: "investimentos" }));
     $("#backup").addEventListener("click", fazerBackup);
     $("#pedir").addEventListener("change", e => {
       if (e.target.checked) return criarCodigo(desenhar, desenhar);

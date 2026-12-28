@@ -1,6 +1,7 @@
 // Lançar, Movimentos, Extrato e o detalhe de um lançamento.
 import * as r from "./regras.js";
 import * as o from "./operacoes.js";
+import * as ct from "./contratos.js";
 import { icone } from "./icones.js";
 
 /** app = { dados, mes, hoje(), ir(sub), voltar(), salvar(acao), tela, dinheiro, seguro, diaMes, nomeDoMes } */
@@ -9,15 +10,15 @@ export const ligar = contexto => { app = contexto; };
 
 const $ = s => app.tela.querySelector(s);
 const todos = s => [...app.tela.querySelectorAll(s)];
-const dataBR = d => d ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "Escolher";
-const topo = (titulo, direita = "<span></span>") => `<header class="topo"><button id="voltar" aria-label="Voltar">‹</button>${titulo}${direita}</header>`;
+export const dataBR = d => d ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "Escolher";
+export const topo = (titulo, direita = "<span></span>") => `<header class="topo"><button id="voltar" aria-label="Voltar">‹</button>${titulo}${direita}</header>`;
 const LAPIS = '<button id="lapis" aria-label="Editar a compra toda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"/></svg></button>';
 // "Desp. Lazer" vira "Lazer" na linha de baixo
 const curta = c => app.seguro(String(c || "").replace(/^(Desp|Rec)\.\s*/, ""));
 const linhaValor = v => `<span class="${v < 0 ? "sai" : "entra"}">${app.dinheiro(v)}</span>`;
 
 // ---------------------------------------------------------------- peças: calendário e listas
-function folha(html) {
+export function folha(html) {
   const fundo = document.createElement("div");
   fundo.className = "fundo";
   fundo.innerHTML = `<div class="painel"><button class="fechar" aria-label="Fechar">×</button>${html}</div>`;
@@ -26,7 +27,7 @@ function folha(html) {
   return fundo;
 }
 
-function calendario(marcada, escolher) {
+export function calendario(marcada, escolher) {
   let mes = r.mesDe(marcada || app.hoje());
   const fundo = folha('<div class="cal"></div>'), caixa = fundo.querySelector(".cal");
   const desenhar = () => {
@@ -47,7 +48,7 @@ function calendario(marcada, escolher) {
   desenhar();
 }
 
-function listaDeCategorias(tipo, escolher) {
+export function listaDeCategorias(tipo, escolher) {
   const lista = o.categorias(app.dados, tipo, app.hoje());
   const fundo = folha('<input type="text" class="busca" placeholder="Buscar categoria"><div class="opcoes"></div>');
   const caixa = fundo.querySelector(".opcoes"), busca = fundo.querySelector(".busca");
@@ -64,12 +65,12 @@ function listaDeCategorias(tipo, escolher) {
   mostrar();
 }
 
-const campoData = (id, rotulo, data) => `<div class="campo"><label>${rotulo}</label><button type="button" id="${id}">${dataBR(data)}</button></div>`;
-const escolha = (id, rotulo, opcoes, atual, vazio = "") => `<div class="campo"><label for="${id}">${rotulo}</label><select id="${id}">
+export const campoData = (id, rotulo, data) => `<div class="campo"><label>${rotulo}</label><button type="button" id="${id}">${dataBR(data)}</button></div>`;
+export const escolha = (id, rotulo, opcoes, atual, vazio = "") => `<div class="campo"><label for="${id}">${rotulo}</label><select id="${id}">
   ${vazio ? `<option value="">${vazio}</option>` : ""}${opcoes.map(x => `<option ${x === atual ? "selected" : ""}>${app.seguro(x)}</option>`).join("")}</select></div>`;
-const texto = (id, rotulo, valor, extra = "") => `<div class="campo"><label for="${id}">${rotulo}</label><input id="${id}" type="text" autocomplete="off" value="${app.seguro(valor)}" ${extra}></div>`;
-const campoValor = (valor, rotulo = "Valor") => `<div class="campo valor"><label for="valor">${rotulo}</label><input id="valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${valor}"></div>`;
-const numero = v => v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "";
+export const texto = (id, rotulo, valor, extra = "") => `<div class="campo"><label for="${id}">${rotulo}</label><input id="${id}" type="text" autocomplete="off" value="${app.seguro(valor)}" ${extra}></div>`;
+export const campoValor = (valor, rotulo = "Valor") => `<div class="campo valor"><label for="valor">${rotulo}</label><input id="valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${valor}"></div>`;
+export const numero = v => v ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "";
 const contas = () => r.contas(app.dados);
 const aplicacoes = () => app.dados["Aplicações"].map(a => a["Aplicação"]);
 
@@ -285,8 +286,13 @@ export function detalhe(estado) {
   const cabeca = `<b>${app.seguro(linha["Descrição"] || linha["Categoria"])}</b>
     <p class="leve">${app.seguro(linha["Categoria"])} · ${dataBR(linha["Data"])} · mês de ${app.nomeDoMes(linha["Mês"])}</p>`;
   let corpo;
+  const parcela = linha["Contrato"] && linha["Parcela"], devolucao = linha["Contrato"] && !parcela && entrada;
   if (linha["Contrato"]) corpo = `<p class="grande">${app.dinheiro(linha["Confirmado"] ? linha["Realizado"] : linha["Orçado"])}</p>
-    <p class="leve">Parcela de contrato. Receber pelo app vem na parte de contratos.</p>`;
+    ${linha["Confirmado"] ? `<p class="leve">${entrada ? "Recebido" : "Pago"} em ${dataBR(linha["Data pagamento"])} · ${app.seguro(linha["Conta"])}</p>` : ""}
+    <p class="aviso" role="alert"></p>
+    ${parcela && !linha["Confirmado"] ? '<button class="principal" id="receber-parcela">Receber</button>' : ""}
+    ${linha["Confirmado"] && (parcela || devolucao) ? '<button class="principal" id="desfazer-contrato">Desfazer o recebimento</button>' : ""}
+    <button class="ligacao meio largo" id="contrato">Abrir o contrato</button>`;
   else if (linha["Confirmado"]) corpo = `<p class="grande">${app.dinheiro(linha["Realizado"])}</p>
     <p class="leve">${entrada ? "Recebido" : "Pago"} em ${dataBR(linha["Data pagamento"])} · ${app.seguro(linha["Conta"])}${linha["Forma"] ? " · " + linha["Forma"] : ""}</p>
     <p class="aviso" role="alert"></p><button class="principal" id="desfazer">Desfazer ${entrada ? "o recebimento" : "o pagamento"}</button>`;
@@ -302,6 +308,13 @@ export function detalhe(estado) {
   $("#voltar").addEventListener("click", app.voltar);
   $("#data")?.addEventListener("click", () => { guardar(); calendario(f.data, d => { f.data = d; app.redesenhar(); }); });
   $("#confirmar")?.addEventListener("click", () => { guardar(); tentar(t => o.confirmar(t, linha["ID"], f)); });
+  $("#contrato")?.addEventListener("click", () => app.ir({ nome: "contrato", id: linha["Contrato"] }));
+  $("#receber-parcela")?.addEventListener("click", () => app.ir({ nome: "parcela", id: linha["Contrato"], numero: linha["Parcela"] }));
+  $("#desfazer-contrato")?.addEventListener("click", () => {
+    if (!confirm(parcela ? "Desfazer o recebimento desta parcela? Juros e capital voltam juntos, e ela fica a receber."
+      : "Desfazer esta devolução de capital? O lançamento é apagado.")) return;
+    tentar(t => parcela ? ct.desfazerParcela(t, linha["Contrato"], linha["Parcela"]) : ct.desfazerCapital(t, linha["ID"]));
+  });
   $("#desfazer")?.addEventListener("click", () => { if (confirm("Desfazer? O saldo da conta volta.")) tentar(t => o.desfazer(t, linha["ID"])); });
   $("#excluir")?.addEventListener("click", () => {
     if (!confirm("Excluir este lançamento?")) return;

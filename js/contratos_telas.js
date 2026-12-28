@@ -1,0 +1,276 @@
+// Investimentos: contratos, parcelas, aplicações e dívidas.
+import * as r from "./regras.js";
+import * as o from "./operacoes.js";
+import * as c from "./contratos.js";
+import { folha, calendario, listaDeCategorias, campoData, escolha, texto, campoValor, numero, dataBR, topo } from "./telas.js";
+
+let app;
+export const ligar = contexto => { app = contexto; };
+
+const $ = s => app.tela.querySelector(s);
+const todos = s => [...app.tela.querySelectorAll(s)];
+const contas = () => r.contas(app.dados);
+const selo = (feito, nome) => `<em class="selo ${feito ? "feito" : "falta"}">${feito ? "✓ " : ""}${nome}</em>`;
+const linha = (atributos, nome, abaixo, direita) =>
+  `<button class="registro" ${atributos}><span>${app.seguro(nome)}<small>${abaixo}</small></span><span class="direita">${direita}</span></button>`;
+const guardar = f => todos(".formulario input, .formulario select").forEach(x => { f[x.id] = x.type === "checkbox" ? x.checked : x.value; });
+const pintar = (titulo, corpo, direita) => {
+  app.tela.innerHTML = `${topo(titulo, direita)}<main>${corpo}</main>`;
+  $("#voltar").addEventListener("click", app.voltar);
+};
+const ligarData = (f, campo = "data") => $(`#${campo}`)?.addEventListener("click", () => {
+  guardar(f);
+  calendario(f[campo], d => { f[campo] = d; app.redesenhar(); });
+});
+async function tentar(acao, depois = app.voltar) {
+  try { await app.salvar(acao); depois(); }
+  catch (e) {
+    const aviso = app.tela.querySelector(".painel .aviso") || $(".aviso");
+    if (!aviso) return alert(e.message);
+    aviso.textContent = e.message;
+    aviso.scrollIntoView({ block: "center" });
+  }
+}
+const perguntar = (pergunta, acao, depois = app.redesenhar) => { if (confirm(pergunta)) tentar(acao, depois); };
+
+const taxaBR = v => String(v).replace(".", ",");
+const recebidas = lista => lista.filter(p => p.situacao === "Recebida" || p.situacao === "Recebida antes").length;
+
+function resumoDoContrato(t, k) {
+  if (k["Situação"] === "Renegociado") return "Renegociado";
+  if (k["Tipo"] === "Só juros") return `Só juros · ${taxaBR(k["Taxa (% ao mês)"])}% ao mês`;
+  return `Dia ${Number(k["1ª parcela"].slice(8))} · ${recebidas(c.parcelas(t, k["ID"]))} de ${k["Parcelas"]}`;
+}
+
+// ---------------------------------------------------------------- tela principal
+export function investimentos() {
+  const t = app.dados;
+  const lista = t["Contratos"].map(k => ({ k, saldo: k["Situação"] === "Renegociado" ? 0 : c.saldoDevedor(t, k["ID"]) }));
+  const ativos = lista.filter(x => x.saldo > 0), encerrados = lista.filter(x => !(x.saldo > 0));
+  const aplicacoes = t["Aplicações"].map(a => [a["Aplicação"], c.saldoAplicacao(t, a["Aplicação"])]);
+  const dividas = t["Dívidas"].map(d => [d, c.saldoDivida(t, d["ID"])]);
+  const soma = lista => r.centavos(lista.reduce((s, v) => s + v, 0));
+  const contrato = x => linha(`data-contrato="${x.k["ID"]}"`, c.nomeDoContrato(t, x.k["ID"]), resumoDoContrato(t, x.k), app.dinheiro(x.saldo));
+  pintar("Investimentos", `
+    <section class="quadro"><div class="dois centro2"><div>Capital a juros<b>${app.dinheiro(soma(ativos.map(x => x.saldo)))}</b></div>
+      <div>Aplicações<b>${app.dinheiro(soma(aplicacoes.map(a => a[1])))}</b></div></div></section>
+    <section class="quadro"><b>Contratos</b>${ativos.map(contrato).join("") || '<p class="leve">Nenhum contrato em aberto.</p>'}
+      ${encerrados.length ? `<details><summary>Encerrados (${encerrados.length})</summary>${encerrados.map(contrato).join("")}</details>` : ""}</section>
+    <section class="quadro"><b>Aplicações</b>${aplicacoes.map(([nome, v]) => linha(`data-aplicacao="${app.seguro(nome)}"`, nome, c.classeDe(t, nome), app.dinheiro(v))).join("")
+      || '<p class="leve">Nenhuma aplicação.</p>'}</section>
+    <section class="quadro"><b>Dívidas</b>${dividas.map(([d, v]) => linha(`data-divida="${d["ID"]}"`, d["Nome"], d["Situação"],
+      v === null ? "sem saldo" : `<span class="sai">${app.dinheiro(d["Situação"] === "Quitada" ? 0 : v)}</span>`)).join("")
+      || '<p class="leve">Nenhuma dívida cadastrada.</p>'}</section>`,
+    '<button id="novo-item" aria-label="Novo">+</button>');
+  todos("[data-contrato]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "contrato", id: Number(b.dataset.contrato) })));
+  todos("[data-aplicacao]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "aplicacao", aplicacao: b.dataset.aplicacao })));
+  todos("[data-divida]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "divida", id: Number(b.dataset.divida) })));
+  $("#novo-item").addEventListener("click", () => {
+    const fundo = folha('<b>Novo</b><button class="principal" data-novo="formContrato">Contrato</button><button class="principal" data-novo="novaDivida">Dívida</button>');
+    fundo.querySelectorAll("[data-novo]").forEach(b => b.addEventListener("click", () => app.ir({ nome: b.dataset.novo })));
+  });
+}
+
+// ---------------------------------------------------------------- um contrato
+export function contrato(estado) {
+  const t = app.dados, k = t["Contratos"].find(x => x["ID"] === estado.id);
+  if (!k) return app.voltar();
+  const id = k["ID"], lista = c.parcelas(t, id), saldo = c.saldoDevedor(t, id), ativo = k["Situação"] !== "Renegociado";
+  const abertas = lista.filter(p => p.situacao === "A receber" || p.situacao === "Parcial");
+  const feitas = lista.filter(p => !abertas.includes(p)).reverse();
+  const parcela = p => linha(`data-parcela="${p.numero}"`, `Parcela ${p.numero}`, dataBR(p.data),
+    app.dinheiro(abertas.includes(p) ? p.aberto : p.recebido) + selo(!abertas.includes(p), p.situacao === "Parcial" ? "Parcial" : abertas.includes(p) ? "A receber" : "Recebida"));
+  const avulsas = c.linhasDoContrato(t, id).filter(x => !x["Parcela"]);
+  const passos = k["Tipo"] === "Só juros" ? c.passos(t, id).reverse() : [];
+  const mostrar = estado.todas ? abertas : abertas.slice(0, 6);
+  pintar(c.codigo(id), `
+    <section class="quadro"><b>${app.seguro(k["Nome"])}</b>
+      <p class="leve">${k["Tipo"]}${k["Tipo"] === "Só capital" ? "" : ` · ${taxaBR(k["Taxa (% ao mês)"])}% ao mês`} · ${app.dinheiro(k["Capital"])}${ativo ? "" : " · Renegociado"}</p>
+      <div class="linha"><span>Saldo devedor</span><b class="grande">${app.dinheiro(saldo)}</b></div>
+      ${k["Parcelas"] ? `<progress class="entra" max="${k["Parcelas"]}" value="${recebidas(lista)}"></progress><p class="leve">${recebidas(lista)} de ${k["Parcelas"]} parcelas recebidas</p>` : ""}
+      ${k["Anotações"] ? `<p class="leve">${app.seguro(k["Anotações"])}</p>` : ""}</section>
+    <section class="quadro"><b>A receber</b>${mostrar.map(parcela).join("") || '<p class="leve">Nada a receber.</p>'}
+      ${abertas.length > mostrar.length ? `<button class="ligacao meio largo" id="todas">Ver todas (${abertas.length})</button>` : ""}</section>
+    ${feitas.length ? `<section class="quadro"><details><summary>Recebidas (${feitas.length})</summary>${feitas.map(parcela).join("")}</details></section>` : ""}
+    ${k["Tipo"] === "Só juros" && passos.length ? `<section class="quadro"><b>Passos</b><p class="leve">Toque para excluir.</p>${passos.map(e => linha(`data-etapa="${e["ID"]}"`, e["Tipo"],
+      `${dataBR(e["Data"])}${e["Descrição"] ? " · " + app.seguro(e["Descrição"]) : ""}`, `${app.dinheiro(e["Valor"])}<small>restou ${app.dinheiro(e.restou)}</small>`)).join("")}</section>` : ""}
+    ${k["Tipo"] !== "Só juros" && avulsas.length ? `<section class="quadro"><b>Capital devolvido</b><p class="leve">Toque para desfazer.</p>${avulsas.map(x => linha(`data-capital="${x["ID"]}"`, "Devolução de capital",
+      dataBR(x["Data pagamento"] || x["Data"]), app.dinheiro(x["Realizado"]))).join("")}</section>` : ""}
+    <section class="quadro">
+      ${saldo > 0 && ativo ? '<button class="item" data-modo="receber">Receber capital</button>' : ""}
+      ${k["Tipo"] === "Só juros" && ativo ? '<button class="item" data-modo="emprestar">Emprestar mais</button><button class="item" data-modo="antiga">Etapa antiga</button>' : ""}
+      ${ativo ? '<button class="item" id="alterar">Alterar contrato</button><button class="item" id="renegociar">Renegociar</button>' : ""}
+      <button class="item sai" id="excluir">Excluir contrato</button></section>`);
+  todos("[data-parcela]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "parcela", id, numero: Number(b.dataset.parcela) })));
+  todos("[data-modo]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "capital", id, modo: b.dataset.modo })));
+  $("#todas")?.addEventListener("click", () => { estado.todas = true; app.redesenhar(); });
+  $("#alterar")?.addEventListener("click", () => app.ir({ nome: "formContrato", id }));
+  $("#renegociar")?.addEventListener("click", () => app.ir({ nome: "formContrato", id, renegociar: true }));
+  $("#excluir").addEventListener("click", () => perguntar("Excluir este contrato e as parcelas dele?", x => c.excluirContrato(x, id), app.voltar));
+  todos("[data-etapa]").forEach(b => b.addEventListener("click", () => perguntar("Excluir este passo? Se ele mexeu em conta, o saldo volta.", x => c.excluirEtapa(x, Number(b.dataset.etapa)))));
+  todos("[data-capital]").forEach(b => b.addEventListener("click", () => perguntar("Desfazer esta devolução de capital?", x => c.desfazerCapital(x, Number(b.dataset.capital)))));
+}
+
+// ---------------------------------------------------------------- uma parcela
+export function parcela(estado) {
+  const t = app.dados, id = estado.id;
+  const p = t["Contratos"].some(x => x["ID"] === id) && c.parcelas(t, id).find(x => x.numero === estado.numero);
+  if (!p) return app.voltar();
+  const k = c.contratoDe(t, id), aReceber = p.situacao === "A receber" || p.situacao === "Parcial";
+  const feitas = c.linhasDoContrato(t, id).filter(x => x["Parcela"] === p.numero && x["Confirmado"]);
+  const f = estado.f ??= { valor: numero(p.aberto), data: app.hoje(), conta: k["Conta"] };
+  const quebra = (nome, v, forte = "") => `<div class="linha ${forte}"><span>${nome}</span><span>${app.dinheiro(v)}</span></div>`;
+  let corpo = `<b>${c.codigo(id)} · parcela ${p.numero}${k["Parcelas"] ? " de " + k["Parcelas"] : ""}</b><p class="leve">Vence ${dataBR(p.data)}</p>
+    ${quebra("Juros", p.juros)}${quebra("Capital", p.capital)}${quebra("Parcela", p.valor, "forte")}`;
+  if (feitas.length) corpo += `<p class="leve">Recebido ${app.dinheiro(p.recebido)} em ${dataBR(feitas[0]["Data pagamento"])} · ${app.seguro(feitas[0]["Conta"])}</p>`;
+  if (p.situacao === "Recebida antes") corpo += '<p class="leve">Recebida antes de entrar no programa.</p>';
+  if (aReceber) corpo += campoValor(f.valor, "Valor recebido") + campoData("data", "Data", f.data) + escolha("conta", "Conta", contas(), f.conta, "Escolher")
+    + '<p class="leve">Se receber menos, o que faltar continua a receber.</p><p class="aviso" role="alert"></p><button class="principal" id="receber">Receber</button>';
+  if (feitas.length) corpo += `<p class="aviso" role="alert"></p><button class="ligacao sai" id="desfazer">Desfazer o recebimento</button>`;
+  pintar(aReceber ? "Receber parcela" : "Parcela", `<section class="quadro formulario">${corpo}</section>`);
+  ligarData(f);
+  $("#receber")?.addEventListener("click", () => { guardar(f); tentar(x => c.receberParcela(x, id, p.numero, f, app.hoje())); });
+  $("#desfazer")?.addEventListener("click", () => perguntar("Desfazer o recebimento desta parcela? Juros e capital voltam juntos.", x => c.desfazerParcela(x, id, p.numero), app.voltar));
+}
+
+// ---------------------------------------------------------------- receber capital, emprestar mais, etapa antiga
+export function capital(estado) {
+  const t = app.dados, id = estado.id, modo = estado.modo;
+  const titulo = { receber: "Receber capital", emprestar: "Emprestar mais", antiga: "Etapa antiga" }[modo];
+  const f = estado.f ??= { valor: "", data: app.hoje(), conta: c.contratoDe(t, id)["Conta"], descricao: "", tipo: "Emprestou mais" };
+  pintar(titulo, `<section class="quadro formulario"><b>${app.seguro(c.nomeDoContrato(t, id))}</b><p class="leve">Falta voltar ${app.dinheiro(c.saldoDevedor(t, id))}</p>
+    ${modo === "antiga" ? '<p class="leve">Só registra o histórico: não mexe em nenhuma conta.</p>' + escolha("tipo", "O que aconteceu", ["Emprestou mais", "Devolveu capital", "Pagou juros"], f.tipo) : ""}
+    ${campoValor(f.valor)}${campoData("data", "Data", f.data)}
+    ${modo === "antiga" ? "" : escolha("conta", "Conta", contas(), f.conta, "Escolher")}
+    ${modo === "receber" ? "" : texto("descricao", "Descrição", f.descricao)}
+    <p class="aviso" role="alert"></p><button class="principal" id="salvar">Salvar</button></section>`);
+  ligarData(f);
+  $("#salvar").addEventListener("click", () => {
+    guardar(f);
+    const fazer = { receber: c.receberCapital, emprestar: c.emprestarMais, antiga: c.etapaAntiga }[modo];
+    tentar(x => fazer(x, id, f));
+  });
+}
+
+// ---------------------------------------------------------------- novo, alterar e renegociar
+export function formContrato(estado) {
+  const t = app.dados, { id, renegociar } = estado;
+  if (!estado.f) {
+    const base = id ? c.contratoDe(t, id) : t["Contratos"].at(-1);
+    const dados = base ? c.dadosDoContrato(base) : {};
+    const f = id ? dados : { conta: dados.conta, categoria_juros: dados.categoria_juros, categoria_capital: dados.categoria_capital };
+    if (renegociar) Object.assign(f, { capital: c.saldoDevedor(t, id), primeira: "", recebidas_antes: "", emprestado_em: app.hoje() });
+    estado.f = { ...f, nome: f.nome || "", tipo: f.tipo || c.TIPOS[0], capital: numero(f.capital), taxa: taxaBR(f.taxa || ""),
+      parcelas: f.parcelas || "", primeira: f.primeira || "", recebidas_antes: f.recebidas_antes || "", anotacoes: f.anotacoes || "" };
+  }
+  const f = estado.f;
+  const categoria = (campo, rotulo) => `<div class="campo"><label>${rotulo}</label><button type="button" data-categoria="${campo}">${app.seguro(f[campo] || "Escolher")}</button></div>`;
+  pintar(renegociar ? "Renegociar" : id ? "Alterar contrato" : "Novo contrato", `<section class="quadro formulario">
+    ${texto("nome", "Nome", f.nome)}${escolha("tipo", "Tipo", c.TIPOS, f.tipo)}
+    ${texto("capital", "Capital", f.capital, 'inputmode="decimal"')}
+    ${f.tipo === "Só capital" ? "" : texto("taxa", "Taxa (% ao mês)", f.taxa, 'inputmode="decimal"')}
+    ${f.tipo === "Só juros" ? "" : texto("parcelas", "Parcelas", f.parcelas, 'inputmode="numeric"')}
+    ${campoData("primeira", "1ª parcela", f.primeira)}${escolha("conta", "Conta", contas(), f.conta, "Escolher")}
+    ${f.tipo === "Só capital" ? "" : categoria("categoria_juros", "Categoria dos juros")}${categoria("categoria_capital", "Categoria do capital")}
+    ${texto("recebidas_antes", "Recebidas antes", f.recebidas_antes, 'placeholder="ex.: 1-13, 15"')}
+    ${campoData("emprestado_em", "Emprestado em", f.emprestado_em)}${texto("anotacoes", "Anotações", f.anotacoes)}
+    <p class="aviso" role="alert"></p><button class="principal" id="salvar">Salvar</button></section>`);
+  ligarData(f, "primeira");
+  ligarData(f, "emprestado_em");
+  $("#tipo").addEventListener("change", () => { guardar(f); app.redesenhar(); });
+  todos("[data-categoria]").forEach(b => b.addEventListener("click", () => {
+    guardar(f);
+    listaDeCategorias("Entrada", nome => { f[b.dataset.categoria] = nome; app.redesenhar(); });
+  }));
+  $("#salvar").addEventListener("click", () => {
+    guardar(f);
+    tentar(x => {
+      if (renegociar) c.renegociar(x, id, f, app.hoje());
+      else if (id) c.alterarContrato(x, id, f);
+      else c.criarContrato(x, f);
+    }, renegociar ? () => { app.voltar(); app.voltar(); } : app.voltar);
+  });
+}
+
+// ---------------------------------------------------------------- aplicação
+export function aplicacao(estado) {
+  const t = app.dados, nome = estado.aplicacao;
+  const movimentos = t["Mov Aplicações"].filter(m => r.semAcento(m["Aplicação"]) === r.semAcento(nome))
+    .sort((a, b) => b["Data"].localeCompare(a["Data"]) || b["ID"] - a["ID"]);
+  const rendeu = r.centavos(movimentos.filter(m => m["Tipo"] === "Rendimento" && r.mesDe(m["Data"]) === app.mes).reduce((s, m) => s + m["Valor"], 0));
+  const f = estado.f ??= { movimento: "Aplicação", valor: "", data: app.hoje(), conta: "" };
+  pintar("Aplicação", `
+    <section class="quadro"><p class="leve meio">${app.seguro(nome)}</p><p class="grande meio">${app.dinheiro(c.saldoAplicacao(t, nome))}</p>
+      <p class="leve meio">Rendeu em ${app.nomeDoMes(app.mes)}: ${app.dinheiro(rendeu)}</p>
+      <button class="ligacao meio largo" id="informar">Informar saldo do extrato</button></section>
+    <section class="quadro formulario">${escolha("movimento", "O que foi", ["Aplicação", "Resgate", "Rendimento"], f.movimento)}
+      ${campoValor(f.valor)}${campoData("data", "Data", f.data)}
+      ${f.movimento === "Rendimento" ? "" : escolha("conta", "Conta", contas(), f.conta, "Escolher")}
+      <p class="aviso" role="alert"></p><button class="principal" id="salvar">Salvar</button></section>
+    <section class="quadro"><b>Movimentos</b>${movimentos.slice(0, 30).map(m => linha(`data-movimento="${m["ID"]}"`, m["Tipo"],
+      `${dataBR(m["Data"])}${m["Conta"] ? " · " + app.seguro(m["Conta"]) : ""}`, app.dinheiro(m["Valor"]))).join("") || '<p class="leve">Nenhum movimento.</p>'}</section>`);
+  ligarData(f);
+  $("#movimento").addEventListener("change", () => { guardar(f); app.redesenhar(); });
+  $("#salvar").addEventListener("click", () => {
+    guardar(f);
+    tentar(x => o.movimentarAplicacao(x, { data: f.data, aplicacao: nome, tipo: f.movimento, valor: f.valor, conta: f.conta }),
+      () => { f.valor = ""; app.redesenhar(); });
+  });
+  todos("[data-movimento]").forEach(b => b.addEventListener("click", () => perguntar("Excluir este movimento?", x => c.excluirMovimento(x, Number(b.dataset.movimento)))));
+  $("#informar").addEventListener("click", () => {
+    const fundo = folha(`<b>Saldo no extrato</b><p class="leve">A diferença vira rendimento.</p>
+      <div class="campo"><label for="extrato">Saldo</label><input id="extrato" type="text" inputmode="decimal" autocomplete="off"></div>
+      <p class="aviso" role="alert"></p><button class="principal" id="gravar">Guardar</button>`);
+    fundo.querySelector("#gravar").addEventListener("click", () =>
+      tentar(x => c.informarSaldoAplicacao(x, nome, fundo.querySelector("#extrato").value, app.hoje()), app.redesenhar));
+  });
+}
+
+// ---------------------------------------------------------------- dívidas
+export function divida(estado) {
+  const t = app.dados, d = t["Dívidas"].find(x => x["ID"] === estado.id);
+  if (!d) return app.voltar();
+  const id = d["ID"], saldo = c.saldoDivida(t, id), info = c.ultimoSaldo(t, id), quitada = d["Situação"] === "Quitada";
+  pintar("Dívida", `
+    <section class="quadro"><p class="leve meio">${app.seguro(d["Nome"])} · ${d["Situação"]}</p>
+      <p class="grande meio">${saldo === null ? "sem saldo" : app.dinheiro(saldo)}</p>
+      <p class="leve meio">${info ? `Informado em ${dataBR(info["Data"])}${info["Parcelas restantes"] === null ? "" : ` · faltam ${info["Parcelas restantes"]} parcelas`}` : "Informe o saldo que o banco mostra."}</p>
+      <p class="leve meio">Parcelas em ${app.seguro(d["Categoria"])}${d["Categoria extra"] ? ` · amortização em ${app.seguro(d["Categoria extra"])}` : ""}</p>
+      ${d["Anotações"] ? `<p class="leve meio">${app.seguro(d["Anotações"])}</p>` : ""}
+      <button class="principal" id="informar">Informar saldo</button></section>
+    <section class="quadro">${d["Categoria extra"] && !quitada ? '<button class="item" id="amortizar">Amortizar</button>' : ""}
+      <button class="item" id="quitar">${quitada ? "Voltar para ativa" : "Marcar como quitada"}</button>
+      <button class="item sai" id="excluir">Excluir dívida</button></section>`);
+  $("#informar").addEventListener("click", () => {
+    const fundo = folha(`<b>Saldo da dívida</b>
+      <div class="campo"><label for="saldo">Saldo</label><input id="saldo" type="text" inputmode="decimal" autocomplete="off"></div>
+      <div class="campo"><label for="restantes">Parcelas que faltam</label><input id="restantes" type="text" inputmode="numeric" autocomplete="off"></div>
+      <p class="aviso" role="alert"></p><button class="principal" id="gravar">Guardar</button>`);
+    fundo.querySelector("#gravar").addEventListener("click", () => tentar(x => c.informarSaldoDivida(x, id,
+      { saldo: fundo.querySelector("#saldo").value, restantes: fundo.querySelector("#restantes").value, data: app.hoje() }), app.redesenhar));
+  });
+  $("#amortizar")?.addEventListener("click", () => {
+    const fundo = folha(`<b>Amortizar</b><p class="leve">Entra como despesa paga hoje.</p>
+      <div class="campo"><label for="quanto">Valor</label><input id="quanto" type="text" inputmode="decimal" autocomplete="off"></div>
+      ${escolha("de-conta", "Conta", contas(), "", "Escolher")}${escolha("forma", "Forma", o.FORMAS, "Boleto")}
+      <p class="aviso" role="alert"></p><button class="principal" id="gravar">Amortizar</button>`);
+    fundo.querySelector("#gravar").addEventListener("click", () => tentar(x => c.amortizar(x, id, { data: app.hoje(),
+      valor: fundo.querySelector("#quanto").value, conta: fundo.querySelector("#de-conta").value, forma: fundo.querySelector("#forma").value }, r.mesDe(app.hoje())), app.redesenhar));
+  });
+  $("#quitar").addEventListener("click", () => tentar(x => c.situacaoDivida(x, id, !quitada), app.redesenhar));
+  $("#excluir").addEventListener("click", () => perguntar("Excluir esta dívida e os saldos informados?", x => c.excluirDivida(x, id), app.voltar));
+}
+
+export function novaDivida(estado) {
+  const f = estado.f ??= { nome: "", categoria: "", categoria_extra: "", taxa: "", anotacoes: "" };
+  const categoria = (campo, rotulo) => `<div class="campo"><label>${rotulo}</label><button type="button" data-categoria="${campo}">${app.seguro(f[campo] || "Escolher")}</button></div>`;
+  pintar("Nova dívida", `<section class="quadro formulario">${texto("nome", "Nome", f.nome)}
+    ${categoria("categoria", "Categoria das parcelas")}${categoria("categoria_extra", "Categoria das amortizações")}
+    ${texto("taxa", "Taxa (% ao mês)", f.taxa, 'inputmode="decimal"')}${texto("anotacoes", "Anotações", f.anotacoes)}
+    <p class="aviso" role="alert"></p><button class="principal" id="salvar">Salvar</button></section>`);
+  todos("[data-categoria]").forEach(b => b.addEventListener("click", () => {
+    guardar(f);
+    listaDeCategorias("Saída", nome => { f[b.dataset.categoria] = nome; app.redesenhar(); });
+  }));
+  $("#salvar").addEventListener("click", () => { guardar(f); tentar(x => c.adicionarDivida(x, f)); });
+}
