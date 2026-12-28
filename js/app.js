@@ -3,7 +3,7 @@ import * as r from "./regras.js";
 import { ler, gravar, embaralhar, confere } from "./guardar.js";
 import { montarBackup } from "./backup.js";
 
-const VERSAO = "1.3";
+const VERSAO = "1.4";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -217,7 +217,7 @@ function inicio() {
   return `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header>
     <main>
       <section class="quadro saldos"><div><b>${dinheiro(inicial)}</b>Inicial</div>
-        <div class="atual"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b>${dinheiro(s.previsto)}</b>Previsto</div></section>
+        <div class="atual"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${s.previsto < 0 ? "sai" : ""}">${dinheiro(s.previsto)}</b>${s.previsto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
       <section class="quadro dois"><div>↙ A receber<b class="entra">${dinheiro(s.receber)}</b></div><div>↗ A pagar<b class="sai">${dinheiro(s.pagar)}</b></div></section>
       ${lembrete()}
       ${graficos()}
