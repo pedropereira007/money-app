@@ -1,4 +1,5 @@
 // Lançar, Movimentos, Extrato e o detalhe de um lançamento.
+import { avisos } from "./avisos.js";
 import * as r from "./regras.js";
 import * as o from "./operacoes.js";
 import * as ct from "./contratos.js";
@@ -456,6 +457,16 @@ export function grupos(estado) {
     ${lista.length ? `<div class="linha forte"><span>Total</span><span>${app.dinheiro(total)}</span></div>` : ""}</section>
     <p class="leve meio">O limite de cada grupo é definido em Cadastros, na categoria.</p></main>`;
   $("#voltar").addEventListener("click", app.voltar);
+}
+
+// ---------------------------------------------------------------- avisos
+export const linhaDeAviso = (a, i) => `<button type="button" class="alerta ${a.cor}" data-aviso="${i}"><span>${app.seguro(a.texto)}</span><i>›</i></button>`;
+export const ligarAvisos = lista => todos("[data-aviso]").forEach(b => b.addEventListener("click", () => app.irParaAviso(lista[Number(b.dataset.aviso)])));
+export function telaDeAvisos() {
+  const lista = avisos(app.dados, app.hoje());
+  app.tela.innerHTML = `${topo("Avisos")}<main><section class="quadro avisos">${lista.map(linhaDeAviso).join("") || '<p class="leve">Nada para conferir.</p>'}</section></main>`;
+  $("#voltar").addEventListener("click", app.voltar);
+  ligarAvisos(lista);
 }
 
 // ---------------------------------------------------------------- movimentos do mês

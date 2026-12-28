@@ -1,3 +1,4 @@
+import { avisos, juntar } from "./avisos.js";
 import { lerPlanilha } from "./planilha.js";
 import * as r from "./regras.js";
 import { ler, gravar, embaralhar, confere } from "./guardar.js";
@@ -10,7 +11,7 @@ import { patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "5.7";
+const VERSAO = "5.8";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -263,6 +264,7 @@ function inicio() {
       <section class="quadro saldos"><div><b>${dinheiro(inicial)}</b>Inicial</div>
         <div class="atual" id="ver-extrato" role="button"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${s.previsto < 0 ? "sai" : ""}">${dinheiro(s.previsto)}</b>${s.previsto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
       <section class="quadro dois"><div id="ver-receber" role="button">↙ A receber<b class="entra">${dinheiro(s.receber)}</b></div><div id="ver-pagar" role="button">↗ A pagar<b class="sai">${dinheiro(s.pagar)}</b></div></section>
+      ${quadroDeAvisos()}
       ${lembrete()}
       ${faltaComecar(dados, mes) ? `<section class="quadro"><button class="principal comecar" id="comecar">Começar ${nomeDoMes(mes).split(" ")[0]}</button></section>` : ""}
       ${graficos()}
@@ -270,6 +272,28 @@ function inicio() {
         `<div class="linha"><span>${diaMes(x.data)} · ${seguro(x.nome)}</span><span class="${x.entrada ? "entra" : ""}">${dinheiro(x.valor)}</span></div>`).join("")
         : '<p class="leve">Nada pendente neste mês.</p>'}</div></section>
     </main>`;
+}
+
+// os três avisos mais urgentes; o resto fica em "Ver todos"
+function quadroDeAvisos() {
+  const lista = avisos(dados, hoje());
+  if (!lista.length) return "";
+  return `<section class="quadro avisos"><b>Avisos (${lista.length})</b>${lista.slice(0, 3).map(telas.linhaDeAviso).join("")}
+    ${lista.length > 3 ? '<button class="ligacao" id="ver-avisos">Ver todos</button>' : ""}</section>`;
+}
+
+// o toque leva direto ao item, como no computador
+async function irParaAviso({ alvo: [tipo, ...chave], texto }) {
+  if (tipo === "Lançamentos") return ir({ nome: "detalhe", id: chave[0] });
+  if (tipo === "Faturas") { mes = chave[0]; return contexto.abrirCartao(chave[1]); }
+  if (tipo === "Contratos") return ir({ nome: "contrato", id: chave[0] });
+  if (tipo === "Dívidas") return ir({ nome: "divida", id: chave[0] });
+  if (tipo === "Contas") return ir({ nome: "extrato", conta: chave[0] });
+  if (tipo === "Limites") return ir({ nome: "grupos", mes: r.mesDe(hoje()) });
+  if (!confirm(`${texto}\n\nJuntar os dois? O valor vai para a parcela e o lançamento à mão é apagado.`)) return;
+  const [contrato, parcela, lancamento] = chave;
+  try { await contexto.salvar(t => juntar(t, { contrato, parcela, lancamento }, hoje())); } catch (e) { return alert(e.message); }
+  desenhar();
 }
 
 // o aviso só aparece quando um mês fecha e ainda não foi feito o backup depois disso
@@ -346,6 +370,7 @@ const contexto = {
   abrirCartao(nome) { cartaoEstado.cartao = nome; aba = "cartao"; sub = null; pilha.length = 0; desenhar(); },
   get dados() { return dados; },
   get mes() { return mes; },
+  irParaAviso(a) { irParaAviso(a); },
   escolherMes() { telas.roleta(mes, m => { mes = m; desenhar(); }); },
   abrirMes(m) { mes = m; aba = "lista"; sub = null; pilha.length = 0; listaEstado.filtro = "Todos"; desenhar(); },
   get conferencia() { return conferencia; },
@@ -359,7 +384,7 @@ const contexto = {
 telas.ligar(contexto);
 investir.ligar(contexto);
 ano.ligar(contexto);
-const TELAS = { ...telas, ...investir, ...ano };
+const TELAS = { ...telas, ...investir, ...ano, avisos: telas.telaDeAvisos };
 
 // parcelas de contrato e dízimo que entram sozinhos, como o computador faz ao abrir
 async function atualizar() {
@@ -450,6 +475,8 @@ function pintar() {
   }
   if (aba === "inicio") {
     $("#escolher-mes").addEventListener("click", contexto.escolherMes);
+    telas.ligarAvisos(avisos(dados, hoje()));
+    $("#ver-avisos")?.addEventListener("click", () => ir({ nome: "avisos" }));
     $("#ver-grupos").addEventListener("click", () => ir({ nome: "grupos", mes }));
     $("#comecar")?.addEventListener("click", () => ir({ nome: "comecar", mes }));
     $("#lembrete")?.addEventListener("click", () => { aba = "mais"; ir({ nome: "config" }); });
