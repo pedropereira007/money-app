@@ -379,6 +379,9 @@ export function detalhe(estado) {
     <p class="leve">${entrada ? "Recebido" : "Pago"} em ${dataBR(linha["Data pagamento"])} · ${app.seguro(linha["Conta"])}${linha["Forma"] ? " · " + linha["Forma"] : ""}</p>
     <p class="aviso" role="alert"></p><button class="principal" id="desfazer">Desfazer ${entrada ? "o recebimento" : "o pagamento"}</button>
     ${o.podeReembolsar(app.dados, linha) ? '<button class="ligacao contorno" id="reembolso">Foi reembolsado</button>' : ""}`;
+  else if (estado.edicao) corpo = campoValor(estado.edicao.valor) + campoData("vence", "Vencimento", estado.edicao.data)
+    + '<p class="leve">O app continua calculando os 10%. O que você mudar aqui fica somado ao cálculo.</p>'
+    + '<p class="aviso" role="alert"></p><button class="principal" id="gravar-dizimo">Guardar</button><button class="ligacao meio largo" id="desistir">Cancelar</button>';
   else corpo = campoValor(f.valor) + campoData("data", entrada ? "Data do recebimento" : "Data do pagamento", f.data)
     + escolha("conta", "Conta", contas(), f.conta, "Escolher") + escolha("forma", "Forma", o.FORMAS, f.forma, "Escolher")
     + (o.tipoDeAplicacao(app.dados, linha) ? escolha("aplicacao", "Aplicação", aplicacoes(), f.aplicacao, "Nenhuma") : "")
@@ -386,13 +389,24 @@ export function detalhe(estado) {
   app.tela.innerHTML = `${topo(linha["Confirmado"] ? "Lançamento" : entrada ? "Receber" : "Pagar")}<main>
     <section class="quadro formulario">${cabeca}${corpo}</section>
     ${automatica ? "" : `<section class="quadro"><label class="linha">Repete todo mês<input type="checkbox" id="repete" role="switch" ${linha["Fixo"] ? "checked" : ""}></label></section>`}
-    ${!automatica && !linha["Confirmado"] ? '<section class="quadro"><button class="item" id="alterar">Alterar</button><button class="item sai" id="excluir">Excluir</button></section>' : ""}</main>`;
+    ${!automatica && !linha["Confirmado"] ? '<section class="quadro"><button class="item" id="alterar">Alterar</button><button class="item sai" id="excluir">Excluir</button></section>' : ""}
+    ${linha["Parte"] === "Dízimo" && !linha["Confirmado"] && !estado.edicao ? '<section class="quadro"><button class="item" id="editar-dizimo">Editar valor e vencimento</button></section>' : ""}</main>`;
 
   const guardar = () => todos(".formulario input, .formulario select").forEach(c => { f[c.id] = c.value; });
   $("#voltar").addEventListener("click", app.voltar);
   $("#data")?.addEventListener("click", () => { guardar(); calendario(f.data, d => { f.data = d; app.redesenhar(); }); });
   $("#repete")?.addEventListener("change", e => { guardar(); app.salvar(t => o.repetir(t, linha["ID"], e.target.checked)).then(app.redesenhar, erro => alert(erro.message)); });
   $("#confirmar")?.addEventListener("click", () => { guardar(); tentar(t => o.confirmar(t, linha["ID"], f)); });
+  $("#editar-dizimo")?.addEventListener("click", () => { guardar(); estado.edicao = { valor: numero(linha["Orçado"]), data: linha["Data"] }; app.redesenhar(); });
+  $("#desistir")?.addEventListener("click", () => { estado.edicao = null; app.redesenhar(); });
+  $("#vence")?.addEventListener("click", () => { const e = estado.edicao; e.valor = $("#valor").value; calendario(e.data, d => { e.data = d; app.redesenhar(); }); });
+  $("#gravar-dizimo")?.addEventListener("click", async () => {
+    const edicao = { valor: $("#valor").value, data: estado.edicao.data };
+    try {
+      await app.salvar(t => o.editarDizimo(t, linha["ID"], edicao));
+      estado.edicao = null; estado.f = null; app.redesenhar();
+    } catch (e) { $(".formulario .aviso").textContent = e.message; }
+  });
   $("#reembolso")?.addEventListener("click", () => app.ir({ nome: "reembolso", id: linha["ID"] }));
   $("#contrato")?.addEventListener("click", () => app.ir({ nome: "contrato", id: linha["Contrato"] }));
   $("#receber-parcela")?.addEventListener("click", () => app.ir({ nome: "parcela", id: linha["Contrato"], numero: linha["Parcela"] }));
@@ -713,7 +727,8 @@ export function extrato(estado) {
   const contam = linhas.filter(m => conta || m.origem[0] !== "Transferências");
   const entradas = r.centavos(contam.reduce((s, m) => s + Math.max(m.valor, 0), 0));
   const saidas = r.centavos(contam.reduce((s, m) => s - Math.min(m.valor, 0), 0));
-  app.tela.innerHTML = `${topo("Extrato", `<span>${CALCULADORA}</span>`)}<main><section class="quadro">
+  const cabeca = topo("Extrato", `<span>${CALCULADORA}</span>`);
+  app.tela.innerHTML = `${estado.naBarra ? cabeca.replace(/<button id="voltar">.*?<\/button>/, "<span></span>") : cabeca}<main><section class="quadro">
     <div class="chips rolar">${["", ...contas()].map(c => `<button data-conta="${app.seguro(c)}" aria-pressed="${c === conta}">${app.seguro(c || "Todos")}</button>`).join("")}</div>
     <div class="calmes">${botaoMes(app.nomeDoMes(mes))}</div>
     ${conta ? '<button class="ligacao meio largo" id="ajustar">Ajustar saldo com o banco</button>' : ""}</section>
@@ -727,7 +742,7 @@ export function extrato(estado) {
     <section class="quadro totais"><span>Entradas <b class="entra">${app.dinheiro(entradas)}</b></span>
       <span>Saídas <b class="sai">${app.dinheiro(saidas)}</b></span><span>Saldo final <b>${app.dinheiro(fim)}</b></span></section></main>`;
   $("main").classList.add("comtotais");
-  $("#voltar").addEventListener("click", app.voltar);
+  $("#voltar")?.addEventListener("click", app.voltar);
   $("#escolher-mes").addEventListener("click", () => roleta(mes, m => { estado.mes = m; app.redesenhar(); }));
   todos("[data-conta]").forEach(b => b.addEventListener("click", () => { estado.conta = b.dataset.conta; app.redesenhar(); }));
   $("#ajustar")?.addEventListener("click", () => ajuste(conta, app.redesenhar));

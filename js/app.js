@@ -11,7 +11,7 @@ import { previsao, patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "8.4";
+const VERSAO = "8.6";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -20,6 +20,7 @@ let conferencia = {};
 const pilha = [];
 const listaEstado = { filtro: "Todos" };
 const cartaoEstado = {};
+const extratoEstado = { naBarra: true };   // o extrato da barra de baixo não tem Voltar
 
 const dinheiro = v => (v < 0 ? "− " : "") + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nomeDoMes = m => `${MESES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
@@ -209,13 +210,14 @@ const DESENHOS = {
   cadeado: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z",
   inicio: "M4 11l8-7 8 7M6 10v10h12V10",
   lista: "M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1",
+  extrato: "M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18",
   cartao: "M3 6h18v12H3zM3 10h18",
   mais: "M4 7h16M4 12h16M4 17h16",
 };
 const icone = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DESENHOS[n]}"/></svg>`;
 
 function barra() {
-  return `<nav>${[["inicio", "Início"], ["lista", "Movimentos"], ["cartao", "Cartão"], ["mais", "Mais"]]
+  return `<nav>${[["inicio", "Início"], ["lista", "Movimentos"], ["extrato", "Extrato"], ["cartao", "Cartão"], ["mais", "Mais"]]
     .map(([id, nome]) => `<button data-aba="${id}" ${aba === id ? 'aria-current="page"' : ""}>${icone(id)}${nome}</button>`).join("")}</nav>`;
 }
 
@@ -396,8 +398,7 @@ const chave = (id, nome, ligada) =>
 
 function mais() {
   return `<header class="topo"><span></span>Mais${ENGRENAGEM}</header><main>
-    <section class="quadro lista">${opcao("extrato", "Extrato dos bancos", { icone: "M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18" })}
-    ${opcao("investimentos", "Investimentos e contratos", { icone: "M4 4v16h16M7 15l4-5 3 3 5-6" })}
+    <section class="quadro lista">${opcao("investimentos", "Investimentos e contratos", { icone: "M4 4v16h16M7 15l4-5 3 3 5-6" })}
     ${opcao("anual", "Visão anual", { icone: "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4" })}
     ${opcao("cadastros", "Cadastros", { icone: "M4 6h16M4 12h16M4 18h16M8 4v4M15 10v4M10 16v4" })}</section></main>`;
 }
@@ -550,6 +551,11 @@ function pintar() {
     botaoDeLancar();
     return ligarBarra();
   }
+  if (aba === "extrato") {
+    telas.extrato(extratoEstado);
+    tela.insertAdjacentHTML("beforeend", barra());
+    return ligarBarra();
+  }
   if (aba === "cartao") {
     telas.cartao(cartaoEstado);
     tela.insertAdjacentHTML("beforeend", barra());
@@ -592,7 +598,6 @@ function pintar() {
   }
   if (aba === "mais") {
     $("#engrenagem").addEventListener("click", () => ir({ nome: "config" }));
-    $("#extrato").addEventListener("click", () => ir({ nome: "extrato" }));
     $("#investimentos").addEventListener("click", () => ir({ nome: "investimentos" }));
     $("#anual").addEventListener("click", () => ir({ nome: "anual" }));
     $("#cadastros").addEventListener("click", () => ir({ nome: "cadastros" }));

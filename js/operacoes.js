@@ -51,6 +51,21 @@ export function dizimo(t, mes) {
   return Math.max(0, centavos(centavos(receitas / 10) + extra));
 }
 
+const AJUSTE_DO_DIZIMO = "Ajuste do dízimo";
+/** Muda o valor e o vencimento do dízimo ainda não pago. A diferença para os 10% fica guardada como
+ *  dízimo extra, então o cálculo continua acompanhando as receitas sem apagar o que foi acrescentado. */
+export function editarDizimo(t, id, { valor, data }) {
+  const linha = achar(t, "Lançamentos", id);
+  if (linha["Parte"] !== "Dízimo" || linha["Confirmado"]) erro("Só dá para editar o dízimo que ainda não foi pago.");
+  const v = lerValor(valor), mes = linha["Mês"];
+  if (!(v > 0)) erro("Informe um valor maior que zero.");
+  t["Dízimo extra"] = t["Dízimo extra"].filter(r => !(r["Mês"] === mes && r["Descrição"] === AJUSTE_DO_DIZIMO));
+  const diferenca = centavos(v - dizimo(t, mes));
+  if (diferenca) t["Dízimo extra"].push({ "ID": novoId(t, "Dízimo extra"), "Mês": mes, "Valor": diferenca, "Descrição": AJUSTE_DO_DIZIMO });
+  linha["Orçado"] = v;
+  linha["Data"] = data;
+}
+
 function categoriaDoDizimo(t) {
   const c = t["Categorias"].find(r => r["Tipo"] === "Saída" && eDizimo(r["Categoria"]));
   if (c) return c["Categoria"];
