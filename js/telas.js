@@ -279,8 +279,8 @@ export function cartao(estado) {
     <section class="quadro"><b>${itens.length} ${itens.length === 1 ? "compra" : "compras"}</b>${itens.map(c => `<button class="registro" data-compra="${c["ID"]}" data-soma="${c["Valor"]}">
       ${icone(c["Categoria"])}<span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${app.diaMes(c["Data"])} · ${curta(c["Categoria"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
       <span>${app.dinheiro(c["Valor"])}</span></button>`).join("") || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>
-    ${orcado.length ? `<section class="quadro"><b>Por categoria</b><p class="leve">Gasto de orçado. Toque para mudar o orçado.</p>${orcado.map(l => `<button class="registro" data-orcar="${app.seguro(l.categoria)}">
-      ${icone(l.categoria)}<span>${app.seguro(l.categoria)}</span><span class="${l.orcado && l.saldo < 0 ? "sai" : ""}">${app.dinheiro(l.realizado)}${l.orcado ? " de " + app.dinheiro(l.orcado) : ""}</span></button>`).join("")}</section>` : ""}</main>`;
+    ${nome ? `<section class="quadro"><b>Por categoria</b><p class="leve">${orcado.length ? "Gasto de orçado. Toque para mudar o orçado." : "Nada orçado nem gasto neste mês."}</p>${orcado.map(l => `<button class="registro" data-orcar="${app.seguro(l.categoria)}">
+      ${icone(l.categoria)}<span>${app.seguro(l.categoria)}</span><span class="${l.orcado && l.saldo < 0 ? "sai" : ""}">${app.dinheiro(l.realizado)}${l.orcado ? " de " + app.dinheiro(l.orcado) : ""}</span></button>`).join("")}<button class="ligacao contorno" id="orcar-nova">+ Orçar categoria</button></section>` : ""}</main>`;
   $("#escolher-mes").addEventListener("click", app.escolherMes);
   todos("[data-cartao]").forEach(b => b.addEventListener("click", () => { estado.cartao = b.dataset.cartao; app.redesenhar(); }));
   $("#pagar")?.addEventListener("click", () => app.ir({ nome: "pagar", cartao: nome, fatura: mes }));
@@ -291,6 +291,7 @@ export function cartao(estado) {
   todos("[data-compra]").forEach(b => b.addEventListener("click", () => abrirCompra(Number(b.dataset.compra))));
   $("#conferir")?.addEventListener("click", () => app.ir({ nome: "conferir", cartao: nome, fatura: mes }));
   todos("[data-orcar]").forEach(b => b.addEventListener("click", () => orcar(mes, b.dataset.orcar)));
+  $("#orcar-nova")?.addEventListener("click", () => listaDeCategorias("Saída", c => orcar(mes, c)));
   ligarSoma(`cartao ${mes} ${nome}`);
 }
 
@@ -456,8 +457,9 @@ export function grupos(estado) {
     <p class="leve meio">${app.nomeDoMes(estado.mes)}</p>
     ${lista.map(linhaDe).join("") || '<p class="leve">Sem despesas neste mês.</p>'}
     ${lista.length ? `<div class="linha forte"><span>Total</span><span>${app.dinheiro(total)}</span></div>` : ""}</section>
-    <p class="leve meio">O limite de cada grupo é definido em Cadastros, na categoria.</p></main>`;
+    <section class="quadro"><button class="principal" id="editar-limites">Editar limites</button></section></main>`;
   $("#voltar").addEventListener("click", app.voltar);
+  $("#editar-limites").addEventListener("click", () => app.ir({ nome: "limites" }));
 }
 
 // ---------------------------------------------------------------- avisos
