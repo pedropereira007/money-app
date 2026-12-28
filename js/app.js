@@ -11,11 +11,11 @@ import { previsao, patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "7.4";
+const VERSAO = "7.6";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
-let dados = null, mes = null, aba = "inicio", pagina = 0, ultimoBackup = null, temCodigo = false, sub = null, mesDoBackup = "";
+let dados = null, mes = null, aba = "inicio", pagina = 0, ultimoBackup = null, temCodigo = false, sub = null, mesDoBackup = "", mudouDesde = "";
 let conferencia = {};
 const pilha = [];
 const listaEstado = { filtro: "Todos" };
@@ -165,6 +165,8 @@ export async function importar(arquivo) {
   const novos = r.montarDados(await lerPlanilha(await arquivo.arrayBuffer()));
   await gravar("dados", novos);
   dados = novos;
+  // o que veio de uma planilha já está guardado nela
+  await marcarMudanca("");
   await atualizar();
   mes = r.mesInicial(dados, hoje());
   aba = "inicio";
@@ -190,6 +192,7 @@ async function abrirDados() {
   dados = await ler("dados") || null;
   ultimoBackup = await ler("backup") || null;
   mesDoBackup = await ler("mesDoBackup") || "";
+  mudouDesde = await ler("mudouDesde") || "";
   conferencia = await ler("conferencia") || {};
   if (!dados) {
     mostrar(`<div class="centro"><div class="cartao"><b>Traga a sua planilha</b>
@@ -309,10 +312,19 @@ function inicio() {
 }
 
 // os três avisos mais urgentes; o resto fica em "Ver todos"
+/** Dia da primeira mudança depois do último backup; vazio quando está tudo guardado. */
+async function marcarMudanca(dia) {
+  mudouDesde = dia;
+  await gravar("mudouDesde", dia);
+}
+const DIAS_SEM_BACKUP = 7;
+
 // backup e versão nova também são avisos: somem quando resolvidos
 function avisosDoApp() {
   const lista = [], fechado = r.ultimoMesFechado(dados, hoje());
+  const dias = mudouDesde ? Math.round((Date.parse(hoje()) - Date.parse(mudouDesde)) / 86400000) : 0;
   if (fechado && fechado > mesDoBackup) lista.push({ cor: "amarelo", alvo: ["Backup"], texto: `${nomeDoMes(fechado)} fechou: faça o backup` });
+  else if (dias >= DIAS_SEM_BACKUP) lista.push({ cor: "amarelo", alvo: ["Backup"], texto: `Mudanças há ${dias} dias sem backup` });
   if (temVersaoNova()) lista.push({ cor: "verde", alvo: ["Atualizar"], texto: "Há uma versão nova: tocar para atualizar" });
   return lista;
 }
@@ -362,6 +374,7 @@ async function fazerBackup() {
     await gravar("backup", ultimoBackup);
     mesDoBackup = r.ultimoMesFechado(dados, ultimoBackup);
     await gravar("mesDoBackup", mesDoBackup);
+    await marcarMudanca("");
     desenhar();
   } catch (erro) {
     // fechar a tela de compartilhar sem escolher não é erro
@@ -424,6 +437,7 @@ const contexto = {
     const [novos] = mudar(dados, acao, hoje());
     await gravar("dados", novos);
     dados = novos;
+    if (!mudouDesde) await marcarMudanca(hoje());
   },
 };
 // depois de excluir aparece o Desfazer; ele só vale se nada mais mudou

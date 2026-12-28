@@ -3,6 +3,9 @@
 * { box-sizing:border-box; margin:0; padding:0; }
 body { background:var(--fundo); color:var(--texto); font:15px -apple-system, "Segoe UI", sans-serif; -webkit-tap-highlight-color:transparent; }
 button, input, label.principal { font:inherit; color:inherit; }
+/* sem zoom ao tocar duas vezes; campo com letra menor que 16px também faz o iPhone aproximar */
+* { touch-action:manipulation; }
+input, textarea { font-size:16px; }
 button { border:0; background:none; cursor:pointer; }
 svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 b { font-weight:600; }
@@ -327,7 +330,7 @@ main.somando { padding-bottom:110px; }
 .compacta .linha.tres .leve { font-size:12px; margin:0; }
 /* movimentos: ordem e previsto */
 .ordem { display:flex; justify-content:flex-end; align-items:center; gap:6px; font-size:12px; color:var(--leve); }
-.ordem select { width:auto; font-size:13px; padding:4px 8px; }
+.ordem select { width:auto; padding:4px 8px; }
 .registro .direita .previsto { display:block; font-size:11px; color:var(--leve); }
 /* categorias: chave Fixo na lista */
 .fixar { display:flex; align-items:center; gap:8px; border-top:1px solid var(--traco); }
