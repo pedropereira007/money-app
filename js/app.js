@@ -3,11 +3,11 @@ import * as r from "./regras.js";
 import { ler, gravar, embaralhar, confere } from "./guardar.js";
 import { montarBackup } from "./backup.js";
 
-const VERSAO = "1.0";
+const VERSAO = "1.1";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
-let dados = null, mes = null, aba = "inicio", pagina = 0, ultimoBackup = null;
+let dados = null, mes = null, aba = "inicio", pagina = 0, ultimoBackup = null, temCodigo = false;
 
 const dinheiro = v => (v < 0 ? "− " : "") + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nomeDoMes = m => `${MESES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
@@ -45,58 +45,74 @@ function pedirCodigo(titulo, aoCompletar, extra = "") {
   campo.focus();
 }
 
-function criarCodigo(depois) {
+const botaoCancelar = `<button type="button" class="ligacao" id="cancelar">Cancelar</button>`;
+const ligarCancelar = cancelar => cancelar && $("#cancelar").addEventListener("click", cancelar);
+
+function criarCodigo(depois, cancelar, erro = "") {
+  const extra = cancelar ? botaoCancelar : "";
   pedirCodigo("Crie um código de 6 números", async primeiro => {
     pedirCodigo("Digite o código de novo", async segundo => {
-      if (segundo !== primeiro) { criarCodigo(depois); $(".aviso").textContent = "Os dois não são iguais."; return; }
-      pedirAnimal(primeiro, depois);
-    });
-  });
+      if (segundo !== primeiro) return criarCodigo(depois, cancelar, "Os dois não são iguais.");
+      pedirAnimal(primeiro, depois, cancelar);
+    }, extra);
+    ligarCancelar(cancelar);
+  }, extra);
+  ligarCancelar(cancelar);
+  $(".aviso").textContent = erro;
 }
 
-function pedirAnimal(codigo, depois) {
+function pedirAnimal(codigo, depois, cancelar) {
   mostrar(`<div class="centro"><form class="cartao"><b>Se esquecer o código</b>
     <label for="animal">Nome do seu animal de estimação</label><input id="animal" type="text" autocomplete="off">
-    <p class="aviso" role="alert"></p><button class="principal">Guardar</button></form></div>`);
+    <p class="aviso" role="alert"></p><button class="principal">Guardar</button>${cancelar ? botaoCancelar : ""}</form></div>`);
+  ligarCancelar(cancelar);
   $("#animal").focus();
   $("form").addEventListener("submit", async e => {
     e.preventDefault();
     const animal = r.semAcento($("#animal").value);
     if (!animal) { $(".aviso").textContent = "Escreva o nome."; return; }
     await gravar("senha", { codigo: await embaralhar(codigo), animal: await embaralhar(animal), erros: 0, espera: 0 });
+    temCodigo = true;
     depois();
   });
 }
 
-async function entrar() {
-  const senha = await ler("senha");
-  if (!senha) return criarCodigo(abrirDados);
-  pedirCodigo("Digite o código", async digitado => {
+/** Confere o código atual. Devolve a mensagem de erro, ou chama depois(). */
+function exigirCodigo(titulo, depois, cancelar) {
+  pedirCodigo(titulo, async digitado => {
     const s = await ler("senha");
     if (Date.now() < s.espera) return `Espere ${Math.ceil((s.espera - Date.now()) / 1000)} segundos.`;
     if (await confere(digitado, s.codigo)) {
       await gravar("senha", { ...s, erros: 0 });
-      abrirDados();
+      depois();
       return;
     }
     const erros = s.erros + 1;
     await gravar("senha", { ...s, erros: erros % 5, espera: erros >= 5 ? Date.now() + 60000 : 0 });
     return erros >= 5 ? "Muitas tentativas. Espere 60 segundos." : "Código errado.";
-  }, `<button class="ligacao" id="esqueci">Esqueci o código</button>`);
-  $("#esqueci").addEventListener("click", esqueci);
+  }, `<button class="ligacao" id="esqueci">Esqueci o código</button>${cancelar ? botaoCancelar : ""}`);
+  $("#esqueci").addEventListener("click", () => esqueci(depois === abrirDados ? entrar : cancelar));
+  ligarCancelar(cancelar);
 }
 
-function esqueci() {
+// o código vem desligado; quem quiser liga em Mais
+async function entrar() {
+  temCodigo = Boolean(await ler("senha"));
+  if (!temCodigo) return abrirDados();
+  exigirCodigo("Digite o código", abrirDados);
+}
+
+function esqueci(voltar) {
   mostrar(`<div class="centro"><form class="cartao"><b>Esqueci o código</b>
     <label for="animal">Nome do seu animal de estimação</label><input id="animal" type="text" autocomplete="off">
     <p class="aviso" role="alert"></p><button class="principal">Conferir</button>
     <button type="button" class="ligacao" id="voltar">Voltar</button></form></div>`);
-  $("#voltar").addEventListener("click", entrar);
+  $("#voltar").addEventListener("click", voltar);
   $("form").addEventListener("submit", async e => {
     e.preventDefault();
     const s = await ler("senha");
     if (Date.now() < s.espera) { $(".aviso").textContent = "Espere um minuto."; return; }
-    if (await confere(r.semAcento($("#animal").value), s.animal)) return criarCodigo(abrirDados);
+    if (await confere(r.semAcento($("#animal").value), s.animal)) return criarCodigo(dados ? desenhar : abrirDados);
     const erros = s.erros + 1;
     await gravar("senha", { ...s, erros: erros % 5, espera: erros >= 5 ? Date.now() + 60000 : 0 });
     $(".aviso").textContent = "Não confere.";
@@ -233,6 +249,8 @@ function mais() {
   const escuro = document.documentElement.dataset.tema === "escuro";
   return `<header class="topo"><span></span>Mais<span></span></header><main>
     <section class="quadro"><label class="linha">Modo escuro<input type="checkbox" id="escuro" role="switch" ${escuro ? "checked" : ""}></label></section>
+    <section class="quadro"><label class="linha">Pedir código ao abrir<input type="checkbox" id="pedir" role="switch" ${temCodigo ? "checked" : ""}></label>
+    ${temCodigo ? '<button class="ligacao" id="trocar">Trocar código</button>' : ""}</section>
     <section class="quadro"><b>Backup</b><p class="leve">${ultimoBackup ? `Último: ${diaMes(ultimoBackup)}/${ultimoBackup.slice(0, 4)}` : "Nenhum backup ainda."}</p>
     <button class="principal" id="backup">Fazer backup</button><p class="aviso" id="aviso-backup" role="alert"></p></section>
     <section class="quadro"><b>Restaurar ou importar</b><p class="leve">A planilha escolhida substitui os dados do celular.</p>${campoDeArquivo}</section>
@@ -259,6 +277,15 @@ function desenhar() {
   if (aba === "mais") {
     ligarArquivo();
     $("#backup").addEventListener("click", fazerBackup);
+    $("#pedir").addEventListener("change", e => {
+      if (e.target.checked) return criarCodigo(desenhar, desenhar);
+      exigirCodigo("Digite o código para desligar", async () => {
+        await gravar("senha", null);
+        temCodigo = false;
+        desenhar();
+      }, desenhar);
+    });
+    $("#trocar")?.addEventListener("click", () => exigirCodigo("Digite o código atual", () => criarCodigo(desenhar, desenhar), desenhar));
     $("#procurar")?.addEventListener("click", async () => {
       const resposta = $("#resposta");
       try {
