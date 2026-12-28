@@ -4,7 +4,7 @@ import * as o from "./operacoes.js";
 import * as cad from "./cadastros.js";
 import { valoresPorCategoria, patrimonio, previsao } from "./anual.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
-import { folha, escolha, texto, numero, topo } from "./telas.js";
+import { folha, escolha, texto, numero, topo, botaoAno, roleta } from "./telas.js";
 
 let app;
 export const ligar = contexto => { app = contexto; };
@@ -20,10 +20,9 @@ const pintar = (titulo, corpo, direita) => {
   app.tela.innerHTML = `${topo(titulo, direita)}<main>${corpo}</main>`;
   $("#voltar").addEventListener("click", app.voltar);
 };
-const seletorDeAno = ano => `<div class="calmes"><button id="antes" aria-label="Ano anterior">‹</button><b>${ano}</b><button id="depois" aria-label="Próximo ano">›</button></div>`;
+const seletorDeAno = ano => `<div class="calmes">${botaoAno(ano)}</div>`;
 const ligarAno = estado => {
-  $("#antes")?.addEventListener("click", () => { estado.ano--; app.redesenhar(); });
-  $("#depois")?.addEventListener("click", () => { estado.ano++; app.redesenhar(); });
+  $("#escolher-ano")?.addEventListener("click", () => roleta(estado.ano, a => { estado.ano = a; app.redesenhar(); }));
 };
 const mesesDoAno = ano => MESES.map((_, i) => `${ano}-${String(i + 1).padStart(2, "0")}`);
 

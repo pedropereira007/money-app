@@ -27,6 +27,40 @@ export function folha(html) {
   return fundo;
 }
 
+export const botaoMes = nome => `<button type="button" id="escolher-mes" class="escolher">${nome}</button>`;
+export const botaoAno = ano => `<button type="button" id="escolher-ano" class="escolher">${ano}</button>`;
+export const topoDoMes = nome => `<header class="topo"><span></span>${botaoMes(nome)}<span></span></header>`;
+
+// roleta de mês e ano ("AAAA-MM"), ou só de ano (número)
+export function roleta(marcado, escolher) {
+  const soAno = typeof marcado === "number";
+  const ano = soAno ? marcado : Number(marcado.slice(0, 4)), hoje = Number(app.hoje().slice(0, 4));
+  const de = Math.min(ano, hoje) - 10, anos = Array.from({ length: Math.max(ano, hoje) + 11 - de }, (_, i) => de + i);
+  const nomes = Array.from({ length: 12 }, (_, i) => app.nomeDoMes(`2000-${String(i + 1).padStart(2, "0")}`).split(" ")[0]);
+  const coluna = (id, rotulo, itens) => `<div id="${id}" role="group" aria-label="${rotulo}">${itens.map(x => `<button type="button">${x}</button>`).join("")}</div>`;
+  const fundo = folha(`<b>${soAno ? "Escolher o ano" : "Escolher o mês"}</b><div class="roleta">
+    ${soAno ? "" : coluna("roda-mes", "Mês", Array(5).fill(nomes).flat())}${coluna("roda-ano", "Ano", anos)}</div>
+    <button class="principal" id="pronto">Pronto</button>`);
+  const rodaMes = fundo.querySelector("#roda-mes"), rodaAno = fundo.querySelector("#roda-ano");
+  const posicao = roda => Math.max(0, Math.min(roda.children.length - 1, Math.round(roda.scrollTop / 40)));
+  for (const roda of [rodaMes, rodaAno].filter(Boolean)) {
+    const marcar = () => [...roda.children].forEach((x, i) => x.classList.toggle("meio", i === posicao(roda)));
+    roda.scrollTop = (roda === rodaAno ? ano - de : 24 + Number(marcado.slice(5)) - 1) * 40;
+    roda.addEventListener("scroll", marcar);
+    roda.addEventListener("click", e => {
+      const i = [...roda.children].indexOf(e.target);
+      if (i >= 0) roda.scrollTo({ top: i * 40, behavior: "smooth" });
+    });
+    marcar();
+  }
+  fundo.querySelector("#pronto").addEventListener("click", () => {
+    // ler antes de fechar: fora da tela a rolagem volta a zero
+    const a = anos[posicao(rodaAno)], m = soAno ? 0 : posicao(rodaMes) % 12 + 1;
+    fundo.remove();
+    escolher(soAno ? a : `${a}-${String(m).padStart(2, "0")}`);
+  });
+}
+
 export function calendario(marcada, escolher) {
   let mes = r.mesDe(marcada || app.hoje());
   const fundo = folha('<div class="cal"></div>'), caixa = fundo.querySelector(".cal");
@@ -37,12 +71,11 @@ export function calendario(marcada, escolher) {
       const d = r.diaNoMes(mes, i + 1);
       return `<button data-dia="${d}" class="${d === marcada ? "marcado" : d === app.hoje() ? "hoje" : ""}">${i + 1}</button>`;
     }).join("");
-    caixa.innerHTML = `<div class="calmes"><button data-pular="-1" aria-label="Mês anterior">‹</button><b>${app.nomeDoMes(mes)}</b>
-      <button data-pular="1" aria-label="Próximo mês">›</button></div><div class="dias">${[..."DSTQQSS"].map(x => `<i>${x}</i>`).join("")}${celulas}</div>`;
+    caixa.innerHTML = `<div class="calmes">${botaoMes(app.nomeDoMes(mes))}</div><div class="dias">${[..."DSTQQSS"].map(x => `<i>${x}</i>`).join("")}${celulas}</div>`;
   };
   caixa.addEventListener("click", e => {
     const b = e.target.closest("button");
-    if (b?.dataset.pular) { mes = r.mesMais(mes, Number(b.dataset.pular)); desenhar(); }
+    if (b?.id === "escolher-mes") roleta(mes, m => { mes = m; desenhar(); });
     else if (b?.dataset.dia) { fundo.remove(); escolher(b.dataset.dia); }
   });
   desenhar();
@@ -222,7 +255,7 @@ export function cartao(estado) {
   const pago = t["Faturas"].some(x => x["Fatura"] === mes && r.semAcento(x["Cartão"]) === r.semAcento(nome));
   const [fecha, vence] = nome ? o.datasDaFatura(t, nome, mes) : [];
   const orcado = r.orcamento(t, mes).sort((a, b) => Math.max(b.realizado, b.orcado) - Math.max(a.realizado, a.orcado));
-  app.tela.innerHTML = `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${app.nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header><main>
+  app.tela.innerHTML = `${topoDoMes(app.nomeDoMes(mes))}<main>
     <section class="quadro">${cartoes.length > 1 ? `<div class="chips rolar">${cartoes.map(c => `<button data-cartao="${app.seguro(c)}" aria-pressed="${c === nome}">${app.seguro(c)}</button>`).join("")}</div>` : ""}
       <p class="leve meio">${app.seguro(nome || "Nenhum cartão")} · fatura ${paga ? "paga" : total ? "aberta" : "sem compras"}</p>
       <p class="grande meio">${app.dinheiro(total)}</p>
@@ -236,8 +269,7 @@ export function cartao(estado) {
       <span>${app.dinheiro(c["Valor"])}</span></button>`).join("") || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>
     ${orcado.length ? `<section class="quadro"><b>Por categoria</b><p class="leve">Gasto de orçado. Toque para mudar o orçado.</p>${orcado.map(l => `<button class="registro" data-orcar="${app.seguro(l.categoria)}">
       ${icone(l.categoria)}<span>${app.seguro(l.categoria)}</span><span class="${l.orcado && l.saldo < 0 ? "sai" : ""}">${app.dinheiro(l.realizado)}${l.orcado ? " de " + app.dinheiro(l.orcado) : ""}</span></button>`).join("")}</section>` : ""}</main>`;
-  $("#antes").addEventListener("click", () => app.mudarMes(-1));
-  $("#depois").addEventListener("click", () => app.mudarMes(1));
+  $("#escolher-mes").addEventListener("click", app.escolherMes);
   todos("[data-cartao]").forEach(b => b.addEventListener("click", () => { estado.cartao = b.dataset.cartao; app.redesenhar(); }));
   $("#pagar")?.addEventListener("click", () => app.ir({ nome: "pagar", cartao: nome, fatura: mes }));
   $("#desfazer")?.addEventListener("click", () => {
@@ -342,7 +374,7 @@ export function movimentos(estado) {
   if (filtro === "Entradas" || filtro === "Saídas") linhas = linhas.filter(x => entra(x) === (filtro === "Entradas"));
   else if (filtro !== "Todos") linhas = linhas.filter(x => !x.feito && entra(x) === (filtro === "A receber"));
   linhas.sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
-  app.tela.innerHTML = `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${app.nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header><main>
+  app.tela.innerHTML = `${topoDoMes(app.nomeDoMes(mes))}<main>
     <section class="quadro"><div class="chips filtros totais">${[["Entradas", "receber", entrou], ["Saídas", "pagar", saiu]].map(([x, cor, v]) =>
       `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x} <b>${app.dinheiro(v)}</b></button>`).join("")}</div>
     <div class="chips filtros">${[["Todos", "", ""], ["A receber", "receber", r.resumo(t, mes).receber], ["A pagar", "pagar", r.resumo(t, mes).pagar]].map(([x, cor, v]) =>
@@ -350,8 +382,7 @@ export function movimentos(estado) {
     <section class="quadro">${linhas.length ? linhas.map(x => `<button class="registro" ${x.id ? `data-id="${x.id}"` : `data-fatura="${app.seguro(x.cartao)}"`}>
       ${icone(x.categoria, x.id ? "" : "cartao")}<span>${app.seguro(x.nome)}<small>${[x.data ? app.diaMes(x.data) : "", curta(x.categoria)].filter(Boolean).join(" · ")}</small></span><span class="direita">${linhaValor(x.valor)}<em class="selo ${x.feito ? "feito" : "falta"}">${x.feito ? "✓ " : ""}${x.situacao[0].toUpperCase() + x.situacao.slice(1)}</em></span></button>`).join("")
       : '<p class="leve">Nada aqui neste mês.</p>'}</section></main>`;
-  $("#antes").addEventListener("click", () => app.mudarMes(-1));
-  $("#depois").addEventListener("click", () => app.mudarMes(1));
+  $("#escolher-mes").addEventListener("click", app.escolherMes);
   todos("[data-filtro]").forEach(b => b.addEventListener("click", () => { estado.filtro = b.dataset.filtro === filtro ? "Todos" : b.dataset.filtro; app.redesenhar(); }));
   todos("[data-id]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "detalhe", id: Number(b.dataset.id) })));
   todos("[data-fatura]").forEach(b => b.addEventListener("click", () => app.abrirCartao(b.dataset.fatura)));
@@ -363,7 +394,7 @@ export function extrato(estado) {
   const { linhas, fim } = o.extrato(t, conta ? [conta] : contas(), mes);
   app.tela.innerHTML = `${topo("Extrato")}<main><section class="quadro">
     <div class="chips rolar">${["", ...contas()].map(c => `<button data-conta="${app.seguro(c)}" aria-pressed="${c === conta}">${app.seguro(c || "Todos")}</button>`).join("")}</div>
-    <div class="calmes"><button id="antes" aria-label="Mês anterior">‹</button><b>${app.nomeDoMes(mes)}</b><button id="depois" aria-label="Próximo mês">›</button></div>
+    <div class="calmes">${botaoMes(app.nomeDoMes(mes))}</div>
     <p class="leve meio">Saldo no fim do mês</p><p class="grande meio">${app.dinheiro(fim)}</p>
     ${conta ? '<button class="ligacao meio largo" id="ajustar">Ajustar saldo com o banco</button>' : ""}</section>
     <section class="quadro">${linhas.length ? linhas.map((m, i) => `<button class="registro" data-i="${i}">
@@ -371,8 +402,7 @@ export function extrato(estado) {
       <span class="direita">${linhaValor(m.valor)}<small>${app.dinheiro(m.saldo)}</small></span></button>`).join("")
       : '<p class="leve">Sem movimentos neste mês.</p>'}</section></main>`;
   $("#voltar").addEventListener("click", app.voltar);
-  $("#antes").addEventListener("click", () => { estado.mes = r.mesMais(mes, -1); app.redesenhar(); });
-  $("#depois").addEventListener("click", () => { estado.mes = r.mesMais(mes, 1); app.redesenhar(); });
+  $("#escolher-mes").addEventListener("click", () => roleta(mes, m => { estado.mes = m; app.redesenhar(); }));
   todos("[data-conta]").forEach(b => b.addEventListener("click", () => { estado.conta = b.dataset.conta; app.redesenhar(); }));
   $("#ajustar")?.addEventListener("click", () => ajuste(conta, app.redesenhar));
   todos("[data-i]").forEach(b => b.addEventListener("click", () => {

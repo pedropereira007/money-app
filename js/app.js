@@ -7,7 +7,7 @@ import { mudar } from "./operacoes.js";
 import * as investir from "./contratos_telas.js";
 import * as ano from "./anual_telas.js";
 
-const VERSAO = "5.0";
+const VERSAO = "5.1";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -239,7 +239,7 @@ function inicio() {
   const s = r.resumo(dados, mes);
   const inicial = r.saldoTotal(dados, r.diaNoMes(r.mesMais(mes, -1), 31));
   const lista = r.proximos(dados, mes);
-  return `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header>
+  return `${telas.topoDoMes(nomeDoMes(mes))}
     <main class="fixa">
       <section class="quadro saldos"><div><b>${dinheiro(inicial)}</b>Inicial</div>
         <div class="atual" id="ver-extrato" role="button"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${s.previsto < 0 ? "sai" : ""}">${dinheiro(s.previsto)}</b>${s.previsto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
@@ -326,7 +326,7 @@ const contexto = {
   abrirCartao(nome) { cartaoEstado.cartao = nome; aba = "cartao"; sub = null; pilha.length = 0; desenhar(); },
   get dados() { return dados; },
   get mes() { return mes; },
-  mudarMes(n) { mes = r.mesMais(mes, n); desenhar(); },
+  escolherMes() { telas.roleta(mes, m => { mes = m; desenhar(); }); },
   abrirMes(m) { mes = m; aba = "lista"; sub = null; pilha.length = 0; listaEstado.filtro = "Todos"; desenhar(); },
   get conferencia() { return conferencia; },
   guardarConferencia(chave, valor) { conferencia = { ...conferencia, [chave]: valor }; return gravar("conferencia", conferencia); },
@@ -429,8 +429,7 @@ function pintar() {
     lista.classList.toggle("folga", lista.lastElementChild.getBoundingClientRect().bottom > $("#novo").getBoundingClientRect().top);
   }
   if (aba === "inicio") {
-    $("#antes").addEventListener("click", () => { mes = r.mesMais(mes, -1); desenhar(); });
-    $("#depois").addEventListener("click", () => { mes = r.mesMais(mes, 1); desenhar(); });
+    $("#escolher-mes").addEventListener("click", contexto.escolherMes);
     $("#lembrete")?.addEventListener("click", () => { aba = "mais"; ir({ nome: "config" }); });
     const carrossel = $(".carrossel");
     carrossel.scrollLeft = pagina * carrossel.clientWidth;
