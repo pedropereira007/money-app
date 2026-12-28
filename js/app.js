@@ -5,7 +5,7 @@ import { montarBackup } from "./backup.js";
 import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 
-const VERSAO = "3.2";
+const VERSAO = "3.3";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];

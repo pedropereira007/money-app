@@ -332,7 +332,8 @@ export function movimentos(estado) {
   linhas.sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
   app.tela.innerHTML = `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${app.nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header><main>
     <section class="quadro"><div class="dois centro2"><div>Entradas<b class="entra">${app.dinheiro(entrou)}</b></div><div>Saídas<b class="sai">${app.dinheiro(saiu)}</b></div></div>
-    <div class="chips">${["Todos", "A receber", "A pagar"].map(x => `<button data-filtro="${x}" aria-pressed="${x === filtro}">${x}</button>`).join("")}</div></section>
+    <div class="chips filtros">${[["Todos", "", ""], ["A receber", "receber", r.resumo(t, mes).receber], ["A pagar", "pagar", r.resumo(t, mes).pagar]].map(([x, cor, v]) =>
+      `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x}${cor ? ` <b>${app.dinheiro(v)}</b>` : ""}</button>`).join("")}</div></section>
     <section class="quadro">${linhas.length ? linhas.map(x => `<button class="registro" ${x.id ? `data-id="${x.id}"` : `data-fatura="${app.seguro(x.cartao)}"`}>
       ${icone(x.categoria, x.id ? "" : "cartao")}<span>${app.seguro(x.nome)}<small>${[x.data ? app.diaMes(x.data) : "", curta(x.categoria)].filter(Boolean).join(" · ")}</small></span><span class="direita">${linhaValor(x.valor)}<em class="selo ${x.feito ? "feito" : "falta"}">${x.feito ? "✓ " : ""}${x.situacao[0].toUpperCase() + x.situacao.slice(1)}</em></span></button>`).join("")
       : '<p class="leve">Nada aqui neste mês.</p>'}</section></main>`;

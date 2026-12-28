@@ -155,3 +155,12 @@ main.fixa > section.proximos { flex:0 1 auto; min-height:104px; display:flex; fl
 .selo.falta { background:#FAEEDA; color:#633806; }
 :root[data-tema="escuro"] .selo.feito { background:#14392F; color:#9FE1CB; }
 :root[data-tema="escuro"] .selo.falta { background:#43320F; color:#FAC775; }
+
+/* filtros de Movimentos: pequenos, com o valor dentro */
+.chips.filtros { gap:5px; flex-wrap:wrap; }
+.chips.filtros button { padding:4px 8px; font-size:11px; white-space:nowrap; }
+.chips.filtros b { display:inline; font-size:11px; font-weight:600; color:inherit; }
+.chips.filtros .receber[aria-pressed="false"] { background:#E1F5EE; color:#085041; }
+.chips.filtros .pagar[aria-pressed="false"] { background:#FAEEDA; color:#633806; }
+:root[data-tema="escuro"] .chips.filtros .receber[aria-pressed="false"] { background:#14392F; color:#9FE1CB; }
+:root[data-tema="escuro"] .chips.filtros .pagar[aria-pressed="false"] { background:#43320F; color:#FAC775; }
