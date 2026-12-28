@@ -612,16 +612,21 @@ function etiqueta(nome) {
   const grupo = (app.dados["Categorias"].find(c => r.semAcento(c["Categoria"]) === r.semAcento(nome)) || {})["Grupo"] || "";
   return `<em class="cat">${app.seguro(grupo && r.semAcento(grupo) !== r.semAcento(semPrefixo(nome)) ? `${grupo} · ${semPrefixo(nome)}` : semPrefixo(nome))}</em>`;
 }
-/** Os dois campos de escolha. A lista traz só as categorias que aparecem na tela. */
+/** Os dois campos de escolha. A categoria abre uma lista do app: a do iPhone quebrava os nomes em duas linhas. */
+let categoriasDaTela = [], categoriaMarcada = "";
 function camposDeLista(categorias, escolhida, ordem) {
-  const usadas = [...new Set(categorias.filter(Boolean))].sort((a, b) => r.semAcento(semPrefixo(a)).localeCompare(r.semAcento(semPrefixo(b))));
-  return `<select id="categoria" aria-label="Categoria"><option value="">Categoria: todas</option>${usadas.map(x =>
-    `<option value="${app.seguro(x)}" ${x === escolhida ? "selected" : ""}>${app.seguro(semPrefixo(x))}</option>`).join("")}</select>
+  categoriasDaTela = [...new Set(categorias.filter(Boolean))].sort((a, b) => r.semAcento(semPrefixo(a)).localeCompare(r.semAcento(semPrefixo(b))));
+  categoriaMarcada = escolhida;
+  return `<button type="button" id="categoria" aria-haspopup="dialog"><span>${app.seguro(escolhida ? semPrefixo(escolhida) : "Categoria: todas")}</span><i>▾</i></button>
     <select id="ordem" aria-label="Ordenar">${["Data", "Nome", "Valor"].map(x => `<option value="${x}" ${x === ordem ? "selected" : ""}>Por ${x.toLowerCase()}</option>`).join("")}</select>`;
 }
 function ligarCamposDeLista(estado) {
   $("#ordem")?.addEventListener("change", e => { estado.ordem = e.target.value; app.redesenhar(); });
-  $("#categoria")?.addEventListener("change", e => { estado.categoria = e.target.value; app.redesenhar(); });
+  $("#categoria")?.addEventListener("click", () => {
+    const fundo = folha(`<b>Categoria</b><div class="escolhas">${["", ...categoriasDaTela].map(x =>
+      `<button type="button" data-categoria="${app.seguro(x)}" aria-pressed="${x === categoriaMarcada}">${app.seguro(x ? semPrefixo(x) : "Todas")}</button>`).join("")}</div>`);
+    fundo.querySelectorAll("[data-categoria]").forEach(b => b.addEventListener("click", () => { estado.categoria = b.dataset.categoria; fundo.remove(); app.redesenhar(); }));
+  });
 }
 
 // ---------------------------------------------------------------- movimentos do mês
