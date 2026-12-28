@@ -3,7 +3,7 @@ import * as r from "./regras.js";
 import { ler, gravar, embaralhar, confere } from "./guardar.js";
 import { montarBackup } from "./backup.js";
 
-const VERSAO = "1.1";
+const VERSAO = "1.2";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -147,7 +147,7 @@ async function abrirDados() {
   ultimoBackup = await ler("backup") || null;
   if (!dados) {
     mostrar(`<div class="centro"><div class="cartao"><b>Traga a sua planilha</b>
-      <p>Ela é lida só neste aparelho.</p>${campoDeArquivo}</div></div>`);
+      <p>Ela é lida só neste aparelho.</p>${campoDeArquivo}<p>Versão ${VERSAO}</p></div></div>`);
     return ligarArquivo();
   }
   mes = r.mesInicial(dados, hoje());
