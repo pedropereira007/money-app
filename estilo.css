@@ -105,3 +105,21 @@ small { display:block; font-size:11px; color:var(--leve); }
 .dias button.marcado { background:var(--botao); color:#fff; font-weight:600; }
 .busca { width:calc(100% - 42px); border:1px solid var(--traco); border-radius:11px; padding:8px 10px; background:transparent; }
 .opcoes button { display:flex; justify-content:space-between; gap:8px; width:100%; text-align:left; padding:10px 0; border-bottom:1px solid var(--traco); }
+
+/* sem a marcação azul do iPhone ao tocar: o campo em uso ganha só uma linha verde embaixo */
+* { -webkit-tap-highlight-color:transparent; }
+input, select, button, label, [role="button"] { outline:none; }
+button, label, [role="button"], .campo { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+input[type="text"] { -webkit-user-select:text; user-select:text; }
+.campo:focus-within { border-bottom-color:var(--botao); }
+.busca:focus, .cartao input[type="text"]:focus { border-color:var(--botao); }
+
+.opcoes-leque { display:none; position:fixed; right:16px; bottom:calc(132px + env(safe-area-inset-bottom)); flex-direction:column; align-items:flex-end; gap:12px; z-index:4; }
+.opcoes-leque button { display:flex; align-items:center; gap:10px; color:#fff; font-size:14px; font-weight:600; }
+.opcoes-leque i { width:44px; height:44px; border-radius:50%; background:#fff; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 6px #0004; }
+.opcoes-leque i svg { stroke:currentColor; }
+:root[data-tema="escuro"] .opcoes-leque i { background:#f2f4f5; filter:saturate(1.3) brightness(.95); }
+.leque.aberto::before { content:""; position:fixed; inset:0; background:#000a; z-index:3; }
+.leque.aberto .opcoes-leque { display:flex; }
+.leque .mais-botao { z-index:4; transition:transform .15s; }
+.leque.aberto .mais-botao { transform:rotate(45deg); }

@@ -5,7 +5,7 @@ import { montarBackup } from "./backup.js";
 import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 
-const VERSAO = "2.0";
+const VERSAO = "2.1";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -310,11 +310,31 @@ function ligarBarra() {
   }));
 }
 
+// o + abre as opções em leque, como no desenho
+const OPCOES = [
+  ["Receita", "Receita", "M17 7L7 17M7 9v8h8", "var(--entra)"],
+  ["Despesa", "Despesa", "M7 17L17 7M9 7h8v8", "var(--sai)"],
+  ["Compra no cartão", "Cartão", "M3 6h18v12H3zM3 10h18", "#8a5a00"],
+  ["Transferência", "Transf.", "M4 9h15l-4-4M20 15H5l4 4", "#1f5f99"],
+];
+
 function botaoDeLancar() {
-  const botao = Object.assign(document.createElement("button"), { id: "novo", className: "mais-botao", textContent: "+" });
-  botao.setAttribute("aria-label", "Lançar");
-  botao.addEventListener("click", () => ir({ nome: "lancar" }));
-  tela.append(botao);
+  const menu = document.createElement("div");
+  menu.className = "leque";
+  menu.innerHTML = `<div class="opcoes-leque">${OPCOES.map(([nome, tipo, desenho, cor]) =>
+    `<button data-tipo="${tipo}"><span>${nome}</span><i style="color:${cor}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${desenho}"/></svg></i></button>`).join("")}</div>
+    <button class="mais-botao" id="novo" aria-label="Lançar" aria-expanded="false">+</button>`;
+  const botao = menu.querySelector("#novo");
+  const abrir = sim => {
+    menu.classList.toggle("aberto", sim);
+    botao.setAttribute("aria-expanded", sim);
+  };
+  menu.addEventListener("click", e => {
+    const opcao = e.target.closest("[data-tipo]");
+    if (opcao) return ir({ nome: "lancar", tipo: opcao.dataset.tipo });
+    abrir(e.target.closest("#novo") ? !menu.classList.contains("aberto") : false);
+  });
+  tela.append(menu);
 }
 
 function desenhar() {
