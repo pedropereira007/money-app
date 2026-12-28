@@ -6,7 +6,7 @@ import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 import * as investir from "./contratos_telas.js";
 
-const VERSAO = "4.0";
+const VERSAO = "4.1";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -278,10 +278,16 @@ async function fazerBackup() {
   }
 }
 
+// Mais mostra só as telas; o que é ajuste fica na engrenagem
+const ENGRENAGEM = '<button id="engrenagem" aria-label="Configurações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM10.5 3h3l.5 2.5 1.8.8 2.200-1.400 2.100 2.100-1.400 2.200.8 1.8 2.500.5v3l-2.500.5-.8 1.8 1.400 2.200-2.100 2.100-2.200-1.400-1.800.8-.5 2.500h-3l-.5-2.500-1.800-.8-2.200 1.400-2.100-2.100 1.400-2.200-.8-1.800L2 13.500v-3l2.500-.5.8-1.800-1.400-2.200L6 3.900l2.200 1.400 1.800-.8z"/></svg></button>';
 function mais() {
+  return `<header class="topo"><span></span>Mais${ENGRENAGEM}</header><main>
+    <section class="quadro"><button class="item" id="extrato">Extrato dos bancos</button><button class="item" id="investimentos">Investimentos e contratos</button></section></main>`;
+}
+
+function configuracoes() {
   const escuro = document.documentElement.dataset.tema === "escuro";
-  return `<header class="topo"><span></span>Mais<span></span></header><main>
-    <section class="quadro"><button class="item" id="extrato">Extrato dos bancos</button><button class="item" id="investimentos">Investimentos e contratos</button></section>
+  return `<header class="topo"><button id="voltar" aria-label="Voltar">‹</button>Configurações<span></span></header><main>
     <section class="quadro"><label class="linha">Modo escuro<input type="checkbox" id="escuro" role="switch" ${escuro ? "checked" : ""}></label></section>
     <section class="quadro"><label class="linha">Pedir código ao abrir<input type="checkbox" id="pedir" role="switch" ${temCodigo ? "checked" : ""}></label>
     ${temCodigo ? '<button class="ligacao" id="trocar">Trocar código</button>' : ""}</section>
@@ -376,6 +382,11 @@ function desenhar() {
 }
 
 function pintar() {
+  if (sub?.nome === "config") {
+    mostrar(configuracoes() + barra());
+    ligarConfiguracoes();
+    return ligarBarra();
+  }
   if (sub) {
     TELAS[sub.nome](sub);
     tela.insertAdjacentHTML("beforeend", barra());
@@ -404,7 +415,7 @@ function pintar() {
   if (aba === "inicio") {
     $("#antes").addEventListener("click", () => { mes = r.mesMais(mes, -1); desenhar(); });
     $("#depois").addEventListener("click", () => { mes = r.mesMais(mes, 1); desenhar(); });
-    $("#lembrete")?.addEventListener("click", () => { aba = "mais"; desenhar(); });
+    $("#lembrete")?.addEventListener("click", () => { aba = "mais"; ir({ nome: "config" }); });
     const carrossel = $(".carrossel");
     carrossel.scrollLeft = pagina * carrossel.clientWidth;
     carrossel.addEventListener("scroll", () => {
@@ -419,31 +430,36 @@ function pintar() {
     $("#ver-pagar").addEventListener("click", () => lista("A pagar"));
   }
   if (aba === "mais") {
-    ligarArquivo();
+    $("#engrenagem").addEventListener("click", () => ir({ nome: "config" }));
     $("#extrato").addEventListener("click", () => ir({ nome: "extrato" }));
     $("#investimentos").addEventListener("click", () => ir({ nome: "investimentos" }));
-    $("#backup").addEventListener("click", fazerBackup);
-    $("#pedir").addEventListener("change", e => {
-      if (e.target.checked) return criarCodigo(desenhar, desenhar);
-      exigirCodigo("Digite o código para desligar", async () => {
-        await gravar("senha", null);
-        temCodigo = false;
-        desenhar();
-      }, desenhar);
-    });
-    $("#trocar")?.addEventListener("click", () => exigirCodigo("Digite o código atual", () => criarCodigo(desenhar, desenhar), desenhar));
-    $("#procurar")?.addEventListener("click", async () => {
-      const resposta = $("#resposta");
-      try {
-        await registro.update();
-        resposta.textContent = registro.installing || registro.waiting ? "Baixando a atualização..." : "Você já está na versão mais nova.";
-      } catch { resposta.textContent = "Sem internet agora."; }
-    });
-    $("#escuro").addEventListener("change", e => {
-      document.documentElement.dataset.tema = e.target.checked ? "escuro" : "";
-      localStorage.setItem("tema", document.documentElement.dataset.tema);
-    });
   }
+}
+
+function ligarConfiguracoes() {
+  $("#voltar").addEventListener("click", voltar);
+  ligarArquivo();
+  $("#backup").addEventListener("click", fazerBackup);
+  $("#pedir").addEventListener("change", e => {
+    if (e.target.checked) return criarCodigo(desenhar, desenhar);
+    exigirCodigo("Digite o código para desligar", async () => {
+      await gravar("senha", null);
+      temCodigo = false;
+      desenhar();
+    }, desenhar);
+  });
+  $("#trocar")?.addEventListener("click", () => exigirCodigo("Digite o código atual", () => criarCodigo(desenhar, desenhar), desenhar));
+  $("#procurar")?.addEventListener("click", async () => {
+    const resposta = $("#resposta");
+    try {
+      await registro.update();
+      resposta.textContent = registro.installing || registro.waiting ? "Baixando a atualização..." : "Você já está na versão mais nova.";
+    } catch { resposta.textContent = "Sem internet agora."; }
+  });
+  $("#escuro").addEventListener("change", e => {
+    document.documentElement.dataset.tema = e.target.checked ? "escuro" : "";
+    localStorage.setItem("tema", document.documentElement.dataset.tema);
+  });
 }
 
 // ---------------------------------------------------------------- uso sem internet e atualização
