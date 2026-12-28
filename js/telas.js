@@ -518,14 +518,14 @@ export function conferir(estado) {
   app.tela.innerHTML = `${topo("Conferir fatura")}<main>
     <section class="quadro formulario"><p class="leve meio">${app.seguro(cartao)} · ${app.nomeDoMes(fatura)}</p>
       ${campoValor(app.seguro(guardado.banco), "Valor na fatura do banco")}
-      <div class="linha"><span>Lançado no app</span><span>${app.dinheiro(total)}</span></div>
-      <div class="linha forte" id="resultado" aria-live="polite"></div></section>
+      <div class="linha"><span>Lançado no app</span><span>${app.dinheiro(total)}</span></div></section>
+    <section class="quadro fica"><div class="linha forte" id="resultado" aria-live="polite"></div>
+      <div class="linha"><span>Marcadas</span><span id="marcadas"></span></div></section>
     <div id="dicas"></div>
     <section class="quadro">${itens.map((c, i) => `<div class="conferida"><label><input type="checkbox" class="marca" data-i="${i}" ${marcas.has(assinatura(c)) ? "checked" : ""}>
       <span>${app.seguro(nomeDa(c))}<small></small></span><b>${app.dinheiro(c["Valor"])}</b></label><button data-compra="${c["ID"]}" aria-label="Abrir a compra">›</button></div>`).join("")
       || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>
-    <section class="quadro"><div class="linha"><span>Marcadas</span><span id="marcadas"></span></div>
-      <button class="principal" id="lancar-falta">Lançar compra que falta</button></section></main>`;
+    <section class="quadro"><button class="principal" id="lancar-falta">Lançar compra que falta</button></section></main>`;
 
   const atualizar = () => {
     const d = diferenca();

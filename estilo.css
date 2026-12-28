@@ -248,3 +248,7 @@ summary { padding:8px 0; color:var(--botao); cursor:pointer; }
 .criar #totais b.sai { color:var(--sai); }
 .criar .aviso { min-height:0; margin:2px 0 0; }
 .criar .principal { margin-top:6px; }
+
+.quadro.fica { position:sticky; top:0; z-index:2; box-shadow:0 2px 8px #0002; }
+.campo input[type="checkbox"] { flex:none; width:51px; padding:0; background:var(--traco); }
+.campo input[type="checkbox"]:checked { background:var(--botao); }
