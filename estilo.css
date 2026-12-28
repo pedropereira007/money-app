@@ -276,3 +276,13 @@ input.busca#termo { width:100%; box-sizing:border-box; }
 .evolucao polyline { fill:none; stroke:var(--botao); stroke-width:2.5; stroke-linejoin:round; }
 .ligacao.sai { color:var(--sai); }
 .conferir p { margin:6px 0; }
+
+#somar svg { width:23px; height:23px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.topo #somar[aria-pressed="true"] { background:#fff; color:var(--botao); border-radius:10px; }
+.registro.marcada { background:#0e6b5c22; box-shadow:inset 3px 0 0 var(--botao); }
+main.somando { padding-bottom:110px; }
+.somabox { position:fixed; left:12px; right:12px; bottom:calc(96px + env(safe-area-inset-bottom)); z-index:20; display:flex; justify-content:space-between; align-items:center; padding:9px 14px; border-radius:12px; background:#2b2b2b; color:#fff; box-shadow:0 4px 14px #0004; }
+.somabox small { display:block; font-size:12px; color:#ddd; }
+.somabox b { font-size:20px; }
+.somabox button { border:0; border-radius:8px; padding:8px 16px; background:var(--botao); color:#fff; font:inherit; font-weight:600; }
+.somabox ~ .leque { display:none; }
