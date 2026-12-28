@@ -270,8 +270,13 @@ export function cartao(estado) {
   const t = app.dados, mes = app.mes, cartoes = t["Cartões"].map(c => c["Cartão"]);
   if (!cartoes.includes(estado.cartao)) estado.cartao = r.faturasDoMes(t, mes).find(c => cartoes.includes(c)) || cartoes[0];
   const nome = estado.cartao;
-  const itens = r.compras(t, mes).filter(c => r.semAcento(c["Cartão"]) === r.semAcento(nome))
-    .sort((a, b) => (b["Data"] || "").localeCompare(a["Data"] || "") || b["ID"] - a["ID"]);
+  const todasDoCartao = r.compras(t, mes).filter(c => r.semAcento(c["Cartão"]) === r.semAcento(nome));
+  const categorias = todasDoCartao.map(c => c["Categoria"]);
+  const escolhida = categorias.includes(estado.categoria) ? estado.categoria : "", ordem = estado.ordem || "Data";
+  const recentes = (a, b) => (b["Data"] || "").localeCompare(a["Data"] || "") || b["ID"] - a["ID"];
+  const itens = todasDoCartao.filter(c => !escolhida || c["Categoria"] === escolhida).sort(
+    ordem === "Nome" ? (a, b) => r.semAcento(a["Descrição"] || a["Categoria"]).localeCompare(r.semAcento(b["Descrição"] || b["Categoria"])) || recentes(a, b)
+      : ordem === "Valor" ? (a, b) => Math.abs(b["Valor"]) - Math.abs(a["Valor"]) || recentes(a, b) : recentes);
   const total = r.totalFatura(t, mes, nome), falta = r.faltaNaFatura(t, mes, nome), paga = o.faturaPaga(t, mes, nome);
   const pago = t["Faturas"].some(x => x["Fatura"] === mes && r.semAcento(x["Cartão"]) === r.semAcento(nome));
   const [fecha, vence] = nome ? o.datasDaFatura(t, nome, mes) : [];
@@ -288,8 +293,9 @@ export function cartao(estado) {
       ${pago ? '<button class="ligacao meio largo" id="desfazer">Desfazer pagamento</button>' : ""}
       ${nome ? '<button class="ligacao contorno" id="conferir">Conferir fatura</button>' : ""}</section>
     ${nome ? `<div class="vistas">${[["compras", "Compras"], ["orcamento", "Orçamento"]].map(([v, rotulo]) => `<button data-vista="${v}" aria-pressed="${v === vista}">${rotulo}</button>`).join("")}</div>` : ""}
-    ${vista === "orcamento" ? quadroDoOrcamento(orcado) : `<section class="quadro"><b>${itens.length} ${itens.length === 1 ? "compra" : "compras"}</b>${itens.map(c => `<button class="registro" data-compra="${c["ID"]}" data-soma="${c["Valor"]}">
-      ${icone(c["Categoria"])}<span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${app.diaMes(c["Data"])} · ${curta(c["Categoria"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
+    ${vista === "orcamento" ? quadroDoOrcamento(orcado) : `<section class="quadro"><div class="ordem">${camposDeLista(categorias, escolhida, ordem)}</div>
+      <div class="linha forte"><span>${itens.length} ${itens.length === 1 ? "compra" : "compras"}</span>${escolhida ? `<span>${app.dinheiro(r.centavos(itens.reduce((s, c) => s + c["Valor"], 0)))}</span>` : ""}</div>${itens.map(c => `<button class="registro" data-compra="${c["ID"]}" data-soma="${c["Valor"]}">
+      ${icone(c["Categoria"])}<span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${etiqueta(c["Categoria"])}${app.diaMes(c["Data"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
       <span>${app.dinheiro(c["Valor"])}</span></button>`).join("") || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>`}</main>`;
   todos("[data-vista]").forEach(b => b.addEventListener("click", () => { estado.vista = b.dataset.vista; app.redesenhar(); }));
   $("#escolher-mes").addEventListener("click", app.escolherMes);
@@ -303,7 +309,8 @@ export function cartao(estado) {
   $("#conferir")?.addEventListener("click", () => app.ir({ nome: "conferir", cartao: nome, fatura: mes }));
   todos("[data-orcar]").forEach(b => b.addEventListener("click", () => orcar(mes, b.dataset.orcar)));
   $("#orcar-nova")?.addEventListener("click", () => listaDeCategorias("Saída", c => orcar(mes, c)));
-  if (vista === "compras") ligarSoma(`cartao ${mes} ${nome}`);
+  if (vista === "compras") ligarSoma(`cartao ${mes} ${nome} ${escolhida}`);
+  ligarCamposDeLista(estado);
 }
 
 // orçado, realizado e saldo do mês em colunas (todos os cartões juntos), como no computador
@@ -590,6 +597,26 @@ export function transferencia(estado) {
   });
 }
 
+// ---------------------------------------------------------------- categoria: etiqueta, filtro e ordem
+const semPrefixo = c => String(c || "").replace(/^(Desp|Rec)\.\s*/, "");
+/** "Grupo · Categoria" (uma vez só quando são iguais). */
+function etiqueta(nome) {
+  if (!nome) return "";
+  const grupo = (app.dados["Categorias"].find(c => r.semAcento(c["Categoria"]) === r.semAcento(nome)) || {})["Grupo"] || "";
+  return `<em class="cat">${app.seguro(grupo && r.semAcento(grupo) !== r.semAcento(semPrefixo(nome)) ? `${grupo} · ${semPrefixo(nome)}` : semPrefixo(nome))}</em>`;
+}
+/** Os dois campos de escolha. A lista traz só as categorias que aparecem na tela. */
+function camposDeLista(categorias, escolhida, ordem) {
+  const usadas = [...new Set(categorias.filter(Boolean))].sort((a, b) => r.semAcento(semPrefixo(a)).localeCompare(r.semAcento(semPrefixo(b))));
+  return `<select id="categoria" aria-label="Categoria"><option value="">Categoria: todas</option>${usadas.map(x =>
+    `<option value="${app.seguro(x)}" ${x === escolhida ? "selected" : ""}>${app.seguro(semPrefixo(x))}</option>`).join("")}</select>
+    <select id="ordem" aria-label="Ordenar">${["Data", "Nome", "Valor"].map(x => `<option value="${x}" ${x === ordem ? "selected" : ""}>Por ${x.toLowerCase()}</option>`).join("")}</select>`;
+}
+function ligarCamposDeLista(estado) {
+  $("#ordem")?.addEventListener("change", e => { estado.ordem = e.target.value; app.redesenhar(); });
+  $("#categoria")?.addEventListener("change", e => { estado.categoria = e.target.value; app.redesenhar(); });
+}
+
 // ---------------------------------------------------------------- movimentos do mês
 export function movimentos(estado) {
   const t = app.dados, mes = app.mes, filtro = estado.filtro || "Todos";
@@ -610,6 +637,10 @@ export function movimentos(estado) {
   if (filtro === "Entradas" || filtro === "Saídas") linhas = linhas.filter(x => entra(x) === (filtro === "Entradas"));
   else if (filtro === "Confirmados") linhas = linhas.filter(x => x.feito);
   else if (filtro !== "Todos") linhas = linhas.filter(x => !x.feito && entra(x) === (filtro === "A receber"));
+  const categorias = linhas.map(x => x.categoria);
+  const escolhida = categorias.includes(estado.categoria) ? estado.categoria : "";
+  if (escolhida) linhas = linhas.filter(x => x.categoria === escolhida);
+  const somaDaCategoria = r.centavos(linhas.reduce((s, x) => s + x.valor, 0));
   const ordem = estado.ordem || "Data", porData = (a, b) => (a.data || "9").localeCompare(b.data || "9");
   linhas.sort(ordem === "Nome" ? (a, b) => r.semAcento(a.nome).localeCompare(r.semAcento(b.nome)) || porData(a, b)
     : ordem === "Valor" ? (a, b) => Math.abs(b.valor) - Math.abs(a.valor) || porData(a, b) : porData);
@@ -618,17 +649,18 @@ export function movimentos(estado) {
       `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x} <b>${app.dinheiro(v)}</b></button>`).join("")}</div>
     <div class="chips filtros">${[["Todos", "", ""], ["A receber", "receber", r.resumo(t, mes).receber], ["A pagar", "pagar", r.resumo(t, mes).pagar], ["Confirmados", "", ""]].map(([x, cor, v]) =>
       `<button class="${cor}" data-filtro="${x}" aria-pressed="${x === filtro}">${x}${cor ? ` <b>${app.dinheiro(v)}</b>` : ""}</button>`).join("")}</div></section>
-    <section class="quadro"><label class="ordem">Ordenar<select id="ordem">${["Data", "Nome", "Valor"].map(x => `<option ${x === ordem ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+    <section class="quadro"><div class="ordem">${camposDeLista(categorias, escolhida, ordem)}</div>
+    ${escolhida ? `<div class="linha forte"><span>${linhas.length} ${linhas.length === 1 ? "lançamento" : "lançamentos"}</span><span class="${somaDaCategoria < 0 ? "sai" : "entra"}">${app.dinheiro(somaDaCategoria)}</span></div>` : ""}
     ${linhas.length ? linhas.map(x => `<button class="registro" data-soma="${x.valor}" ${x.id ? `data-id="${x.id}"` : `data-fatura="${app.seguro(x.cartao)}"`}>
-      ${icone(x.categoria, x.id ? "" : "cartao")}<span>${app.seguro(x.nome)}<small>${[x.data ? app.diaMes(x.data) : "", curta(x.categoria)].filter(Boolean).join(" · ")}</small></span><span class="direita">${linhaValor(x.valor)}${x.previsto == null ? "" : `<span class="previsto">previsto ${app.dinheiro(x.previsto)}</span>`}<em class="selo ${x.feito ? "feito" : "falta"}">${x.feito ? "✓ " : ""}${x.situacao[0].toUpperCase() + x.situacao.slice(1)}</em></span></button>`).join("")
+      ${icone(x.categoria, x.id ? "" : "cartao")}<span>${app.seguro(x.nome)}<small>${etiqueta(x.categoria)}${x.data ? app.diaMes(x.data) : ""}</small></span><span class="direita">${linhaValor(x.valor)}${x.previsto == null ? "" : `<span class="previsto">previsto ${app.dinheiro(x.previsto)}</span>`}<em class="selo ${x.feito ? "feito" : "falta"}">${x.feito ? "✓ " : ""}${x.situacao[0].toUpperCase() + x.situacao.slice(1)}</em></span></button>`).join("")
       : '<p class="leve">Nada aqui neste mês.</p>'}</section></main>`;
   $("#escolher-mes").addEventListener("click", app.escolherMes);
   todos("[data-filtro]").forEach(b => b.addEventListener("click", () => { estado.filtro = b.dataset.filtro === filtro ? "Todos" : b.dataset.filtro; app.redesenhar(); }));
   todos("[data-id]").forEach(b => b.addEventListener("click", () => app.ir({ nome: "detalhe", id: Number(b.dataset.id) })));
   todos("[data-fatura]").forEach(b => b.addEventListener("click", () => app.abrirCartao(b.dataset.fatura)));
   $("#buscar").addEventListener("click", () => app.ir({ nome: "busca" }));
-  $("#ordem").addEventListener("change", e => { estado.ordem = e.target.value; app.redesenhar(); });
-  ligarSoma(`lista ${mes} ${filtro}`);
+  ligarCamposDeLista(estado);
+  ligarSoma(`lista ${mes} ${filtro} ${escolhida}`);
 }
 
 // ---------------------------------------------------------------- extrato

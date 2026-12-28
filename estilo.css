@@ -330,7 +330,10 @@ main.somando { padding-bottom:110px; }
 .compacta .linha.tres .leve { font-size:12px; margin:0; }
 /* movimentos: ordem e previsto */
 .ordem { display:flex; justify-content:flex-end; align-items:center; gap:6px; font-size:12px; color:var(--leve); }
-.ordem select { width:auto; padding:4px 8px; }
+.ordem select { width:auto; min-width:0; padding:4px 8px; }
+.ordem #categoria { flex:1; margin-right:auto; max-width:62%; }
+.ordem select { font-size:16px; }
+.cat { display:inline-block; font-style:normal; font-size:11px; font-weight:600; color:var(--entra); background:#0e6b5c1f; border-radius:6px; padding:1px 7px; margin:3px 6px 0 0; }
 .registro .direita .previsto { display:block; font-size:11px; color:var(--leve); }
 /* categorias: chave Fixo na lista */
 .fixar { display:flex; align-items:center; gap:8px; border-top:1px solid var(--traco); }
