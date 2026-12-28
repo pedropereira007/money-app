@@ -3,7 +3,7 @@ import * as r from "./regras.js";
 import { ler, gravar, embaralhar, confere } from "./guardar.js";
 import { montarBackup } from "./backup.js";
 
-const VERSAO = "1.2";
+const VERSAO = "1.3";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -19,18 +19,18 @@ const $ = s => tela.querySelector(s);
 function mostrar(html) { tela.innerHTML = html; }
 
 // ---------------------------------------------------------------- código
-const caixinhas = () => `<label class="caixas" aria-label="Código de 6 números">${"<span></span>".repeat(6)}
-  <input id="codigo" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>`;
+const caixinhas = tam => `<label class="caixas" aria-label="Código de ${tam} números">${"<span></span>".repeat(tam)}
+  <input id="codigo" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${tam}" autocomplete="off"></label>`;
 
-function pedirCodigo(titulo, aoCompletar, extra = "") {
+function pedirCodigo(titulo, aoCompletar, extra = "", tam = 6) {
   mostrar(`<div class="centro"><div class="cartao">
-    <div class="cadeado">${icone("cadeado")}</div><b>${titulo}</b>${caixinhas()}
+    <div class="cadeado">${icone("cadeado")}</div><b>${titulo}</b>${caixinhas(tam)}
     <p class="aviso" role="alert"></p>${extra}</div></div>`);
   const campo = $("#codigo"), marcas = tela.querySelectorAll(".caixas span");
   campo.addEventListener("input", async () => {
     campo.value = campo.value.replace(/\D/g, "");
     marcas.forEach((m, i) => m.textContent = i < campo.value.length ? "•" : "");
-    if (campo.value.length < 6) return;
+    if (campo.value.length < tam) return;
     const digitado = campo.value;
     campo.disabled = true;
     const erro = await aoCompletar(digitado);
@@ -48,16 +48,20 @@ function pedirCodigo(titulo, aoCompletar, extra = "") {
 const botaoCancelar = `<button type="button" class="ligacao" id="cancelar">Cancelar</button>`;
 const ligarCancelar = cancelar => cancelar && $("#cancelar").addEventListener("click", cancelar);
 
-function criarCodigo(depois, cancelar, erro = "") {
+function criarCodigo(depois, cancelar, erro = "", tam = 6) {
   const extra = cancelar ? botaoCancelar : "";
-  pedirCodigo("Crie um código de 6 números", async primeiro => {
+  const escolha = `<div class="tamanho">${[6, 8].map(n =>
+    `<button type="button" data-tam="${n}" aria-pressed="${n === tam}">${n} números</button>`).join("")}</div>`;
+  pedirCodigo(`Crie um código de ${tam} números`, async primeiro => {
     pedirCodigo("Digite o código de novo", async segundo => {
-      if (segundo !== primeiro) return criarCodigo(depois, cancelar, "Os dois não são iguais.");
+      if (segundo !== primeiro) return criarCodigo(depois, cancelar, "Os dois não são iguais.", tam);
       pedirAnimal(primeiro, depois, cancelar);
-    }, extra);
+    }, extra, tam);
     ligarCancelar(cancelar);
-  }, extra);
+  }, escolha + extra, tam);
   ligarCancelar(cancelar);
+  tela.querySelectorAll(".tamanho button").forEach(b =>
+    b.addEventListener("click", () => criarCodigo(depois, cancelar, "", Number(b.dataset.tam))));
   $(".aviso").textContent = erro;
 }
 
@@ -71,14 +75,15 @@ function pedirAnimal(codigo, depois, cancelar) {
     e.preventDefault();
     const animal = r.semAcento($("#animal").value);
     if (!animal) { $(".aviso").textContent = "Escreva o nome."; return; }
-    await gravar("senha", { codigo: await embaralhar(codigo), animal: await embaralhar(animal), erros: 0, espera: 0 });
+    await gravar("senha", { codigo: await embaralhar(codigo), animal: await embaralhar(animal), tam: codigo.length, erros: 0, espera: 0 });
     temCodigo = true;
     depois();
   });
 }
 
 /** Confere o código atual. Devolve a mensagem de erro, ou chama depois(). */
-function exigirCodigo(titulo, depois, cancelar) {
+async function exigirCodigo(titulo, depois, cancelar) {
+  const tam = (await ler("senha")).tam || 6;
   pedirCodigo(titulo, async digitado => {
     const s = await ler("senha");
     if (Date.now() < s.espera) return `Espere ${Math.ceil((s.espera - Date.now()) / 1000)} segundos.`;
@@ -90,7 +95,7 @@ function exigirCodigo(titulo, depois, cancelar) {
     const erros = s.erros + 1;
     await gravar("senha", { ...s, erros: erros % 5, espera: erros >= 5 ? Date.now() + 60000 : 0 });
     return erros >= 5 ? "Muitas tentativas. Espere 60 segundos." : "Código errado.";
-  }, `<button class="ligacao" id="esqueci">Esqueci o código</button>${cancelar ? botaoCancelar : ""}`);
+  }, `<button class="ligacao" id="esqueci">Esqueci o código</button>${cancelar ? botaoCancelar : ""}`, tam);
   $("#esqueci").addEventListener("click", () => esqueci(depois === abrirDados ? entrar : cancelar));
   ligarCancelar(cancelar);
 }
