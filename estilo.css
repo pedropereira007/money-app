@@ -131,3 +131,15 @@ html, body { height:100%; overflow:hidden; }
 #tela > main { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; position:relative; width:100%; padding-bottom:72px; border-radius:18px 18px 0 0; }
 #tela > nav { position:static; flex:none; }
 #tela > .centro { min-height:0; flex:1; overflow-y:auto; }
+
+/* ícone de categoria */
+.ic { flex:none; width:32px; height:32px; border-radius:50%; background:#E3EFEA; color:var(--botao); display:flex; align-items:center; justify-content:center; }
+:root[data-tema="escuro"] .ic { background:#1F2E2B; color:var(--entra); }
+.ic svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.registro .ic + span { flex:1; min-width:0; overflow-wrap:anywhere; }
+/* início: os quadros ficam parados; a lista de próximos lançamentos rola quando não cabe */
+#tela > main.fixa { display:flex; flex-direction:column; }
+main.fixa > section { flex:none; }
+main.fixa > section.proximos { flex:0 1 auto; min-height:104px; display:flex; flex-direction:column; }
+.proximos .rola { min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+.proximos .rola { padding-right:6px; }

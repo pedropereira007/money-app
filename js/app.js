@@ -5,7 +5,7 @@ import { montarBackup } from "./backup.js";
 import * as telas from "./telas.js";
 import { mudar } from "./operacoes.js";
 
-const VERSAO = "3.0";
+const VERSAO = "3.1";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -223,15 +223,15 @@ function inicio() {
   const inicial = r.saldoTotal(dados, r.diaNoMes(r.mesMais(mes, -1), 31));
   const lista = r.proximos(dados, mes);
   return `<header class="topo"><button id="antes" aria-label="Mês anterior">‹</button>${nomeDoMes(mes)}<button id="depois" aria-label="Próximo mês">›</button></header>
-    <main>
+    <main class="fixa">
       <section class="quadro saldos"><div><b>${dinheiro(inicial)}</b>Inicial</div>
         <div class="atual" id="ver-extrato" role="button"><b>${dinheiro(s.saldo)}</b>Saldo atual</div><div><b class="${s.previsto < 0 ? "sai" : ""}">${dinheiro(s.previsto)}</b>${s.previsto < 0 ? "Falta prevista" : "Sobra prevista"}</div></section>
       <section class="quadro dois"><div id="ver-receber" role="button">↙ A receber<b class="entra">${dinheiro(s.receber)}</b></div><div id="ver-pagar" role="button">↗ A pagar<b class="sai">${dinheiro(s.pagar)}</b></div></section>
       ${lembrete()}
       ${graficos()}
-      <section class="quadro"><b>Próximos lançamentos</b>${lista.length ? lista.slice(0, 8).map(x =>
+      <section class="quadro proximos"><b>Próximos lançamentos</b><div class="rola">${lista.length ? lista.slice(0, 8).map(x =>
         `<div class="linha"><span>${diaMes(x.data)} · ${seguro(x.nome)}</span><span class="${x.entrada ? "entra" : ""}">${dinheiro(x.valor)}</span></div>`).join("")
-        : '<p class="leve">Nada pendente neste mês.</p>'}</section>
+        : '<p class="leve">Nada pendente neste mês.</p>'}</div></section>
     </main>`;
 }
 

@@ -1,6 +1,7 @@
 // Lançar, Movimentos, Extrato e o detalhe de um lançamento.
 import * as r from "./regras.js";
 import * as o from "./operacoes.js";
+import { icone } from "./icones.js";
 
 /** app = { dados, mes, hoje(), ir(sub), voltar(), salvar(acao), tela, dinheiro, seguro, diaMes, nomeDoMes } */
 let app;
@@ -207,10 +208,10 @@ export function cartao(estado) {
       ${falta ? '<button class="principal" id="pagar">Pagar fatura</button>' : ""}
       ${pago ? '<button class="ligacao meio largo" id="desfazer">Desfazer pagamento</button>' : ""}</section>
     <section class="quadro"><b>${itens.length} ${itens.length === 1 ? "compra" : "compras"}</b>${itens.map(c => `<button class="registro" data-compra="${c["ID"]}">
-      <span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${app.diaMes(c["Data"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
+      ${icone(c["Categoria"])}<span>${app.seguro(c["Descrição"] || c["Categoria"])}<small>${app.diaMes(c["Data"])}${c["Parcelas"] > 1 ? ` · parcela ${c["Parcela"]} de ${c["Parcelas"]}` : ""}</small></span>
       <span>${app.dinheiro(c["Valor"])}</span></button>`).join("") || '<p class="leve">Nenhuma compra nesta fatura.</p>'}</section>
     ${orcado.length ? `<section class="quadro"><b>Por categoria</b><p class="leve">Gasto de orçado. Toque para mudar o orçado.</p>${orcado.map(l => `<button class="registro" data-orcar="${app.seguro(l.categoria)}">
-      <span>${app.seguro(l.categoria)}</span><span class="${l.orcado && l.saldo < 0 ? "sai" : ""}">${app.dinheiro(l.realizado)}${l.orcado ? " de " + app.dinheiro(l.orcado) : ""}</span></button>`).join("")}</section>` : ""}</main>`;
+      ${icone(l.categoria)}<span>${app.seguro(l.categoria)}</span><span class="${l.orcado && l.saldo < 0 ? "sai" : ""}">${app.dinheiro(l.realizado)}${l.orcado ? " de " + app.dinheiro(l.orcado) : ""}</span></button>`).join("")}</section>` : ""}</main>`;
   $("#antes").addEventListener("click", () => app.mudarMes(-1));
   $("#depois").addEventListener("click", () => app.mudarMes(1));
   todos("[data-cartao]").forEach(b => b.addEventListener("click", () => { estado.cartao = b.dataset.cartao; app.redesenhar(); }));
@@ -298,7 +299,7 @@ export function movimentos(estado) {
   const entrou = soma(r.receitasPorCategoria(t, mes)), saiu = soma(r.despesasPorGrupo(t, mes));
   let linhas = t["Lançamentos"].filter(x => x["Mês"] === mes).map(x => ({
     id: x["ID"], data: x["Confirmado"] ? x["Data pagamento"] || x["Data"] : x["Data"], nome: x["Descrição"] || x["Categoria"],
-    valor: (x["Tipo"] === "Entrada" ? 1 : -1) * ((x["Confirmado"] ? x["Realizado"] : x["Orçado"]) || 0), feito: x["Confirmado"],
+    valor: (x["Tipo"] === "Entrada" ? 1 : -1) * ((x["Confirmado"] ? x["Realizado"] : x["Orçado"]) || 0), feito: x["Confirmado"], categoria: x["Categoria"],
     situacao: x["Tipo"] === "Entrada" ? (x["Confirmado"] ? "recebido" : "a receber") : (x["Confirmado"] ? "pago" : "a pagar"),
   }));
   for (const cartao of r.faturasDoMes(t, mes)) {
@@ -311,7 +312,7 @@ export function movimentos(estado) {
     <section class="quadro"><div class="dois centro2"><div>Entradas<b class="entra">${app.dinheiro(entrou)}</b></div><div>Saídas<b class="sai">${app.dinheiro(saiu)}</b></div></div>
     <div class="chips">${["Todos", "A receber", "A pagar"].map(x => `<button data-filtro="${x}" aria-pressed="${x === filtro}">${x}</button>`).join("")}</div></section>
     <section class="quadro">${linhas.length ? linhas.map(x => `<button class="registro" ${x.id ? `data-id="${x.id}"` : `data-fatura="${app.seguro(x.cartao)}"`}>
-      <span>${app.seguro(x.nome)}<small>${x.data ? app.diaMes(x.data) + " · " : ""}${x.situacao}</small></span>${linhaValor(x.valor)}</button>`).join("")
+      ${icone(x.categoria, x.id ? "" : "cartao")}<span>${app.seguro(x.nome)}<small>${x.data ? app.diaMes(x.data) + " · " : ""}${x.situacao}</small></span>${linhaValor(x.valor)}</button>`).join("")
       : '<p class="leve">Nada aqui neste mês.</p>'}</section></main>`;
   $("#antes").addEventListener("click", () => app.mudarMes(-1));
   $("#depois").addEventListener("click", () => app.mudarMes(1));
