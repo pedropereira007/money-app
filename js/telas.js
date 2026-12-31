@@ -730,7 +730,7 @@ export function extrato(estado) {
   const saidas = r.centavos(contam.reduce((s, m) => s - Math.min(m.valor, 0), 0));
   const cabeca = topo("Extrato", `<span>${CALCULADORA}</span>`);
   app.tela.innerHTML = `${estado.naBarra ? cabeca.replace(/<button id="voltar">.*?<\/button>/, "<span></span>") : cabeca}<main><section class="quadro">
-    <div class="chips rolar">${["", ...contas()].map(c => `<button data-conta="${app.seguro(c)}" aria-pressed="${c === conta}">${app.seguro(c || "Todos")}</button>`).join("")}</div>
+    <div class="chips rolar trilho">${["", ...contas()].map(c => `<button data-conta="${app.seguro(c)}" aria-pressed="${c === conta}">${app.seguro(c || "Todos")}</button>`).join("")}</div>
     <div class="calmes">${botaoMes(app.nomeDoMes(mes))}</div>
     ${conta ? '<button class="ligacao meio largo" id="ajustar">Ajustar saldo com o banco</button>' : ""}</section>
     <section class="quadro extrato">

@@ -58,14 +58,14 @@ progress::-webkit-progress-value { background:currentColor; }
 
 nav { position:fixed; left:0; right:0; bottom:0; background:color-mix(in srgb, var(--quadro) 68%, transparent); -webkit-backdrop-filter:blur(18px) saturate(180%); backdrop-filter:blur(18px) saturate(180%); border-top:1px solid #ffffff40; display:flex; gap:3px; padding:6px 6px calc(8px + env(safe-area-inset-bottom)); }
 nav button { flex:1; height:50px; border-radius:15px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:11px; color:var(--leve); white-space:nowrap; }
-nav button { position:relative; z-index:1; }
+nav button { position:relative; z-index:1; font-size:10.5px; letter-spacing:-.2px; }
 nav button[aria-current="page"] { color:var(--entra); font-weight:600; }
 /* marcador de vidro: claro em cima, um tom de verde por trás e um brilho na borda */
-nav .vidro { position:absolute; top:6px; left:6px; height:50px; width:calc((100% - 24px) / 5); border-radius:25px; translate:calc(var(--para) * (100% + 3px)) 0;
+nav .vidro { position:absolute; top:6px; left:3px; height:50px; width:calc((100% - 24px) / 5 + 6px); border-radius:18px; translate:calc(var(--para) * (100% - 3px)) 0;
   background:linear-gradient(160deg, #ffffffb0, #ffffff20 45%, #ffffff55), #0e6b5c24; border:1px solid #ffffffd0;
   box-shadow:inset 0 1px 1px #fff, inset 0 -6px 10px #0e6b5c1a, 0 4px 14px #0003; }
 nav .vidro.desliza { animation:desliza .38s cubic-bezier(.3,1.35,.5,1); }
-@keyframes desliza { from { translate:calc(var(--de) * (100% + 3px)) 0; scale:1; } 50% { scale:1.14 1.06; } }
+@keyframes desliza { from { translate:calc(var(--de) * (100% - 3px)) 0; scale:1; } 50% { scale:1.14 1.06; } }
 :root[data-tema="escuro"] nav { border-top-color:#ffffff1a; }
 :root[data-tema="escuro"] nav .vidro { background:linear-gradient(160deg, #ffffff38, #ffffff0a 45%, #ffffff1c), #5fd6b41f; border-color:#ffffff45; box-shadow:inset 0 1px 1px #ffffff66, 0 4px 14px #0008; }
 
@@ -428,3 +428,12 @@ button:active, [role="button"]:active { scale:.96; }
 .puxar.girando i { animation:girar .7s linear infinite; }
 @keyframes girar { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion:reduce) { .puxar.girando i { animation:girar 1.4s linear infinite !important; } }
+
+/* extrato: os bancos dentro de uma faixa só */
+.chips.trilho { gap:2px; padding:3px; margin-bottom:6px; background:var(--fundo); border-radius:19px; scrollbar-width:none; }
+.chips.trilho button { flex:1 0 auto; background:transparent; }
+.chips.trilho button[aria-pressed="true"] { background:var(--botao); box-shadow:0 1px 4px #0003; }
+
+/* a tela rola sem mostrar a barra do lado */
+* { scrollbar-width:none; }
+*::-webkit-scrollbar { display:none; }
