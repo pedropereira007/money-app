@@ -11,7 +11,7 @@ import { previsao, patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "8.8";
+const VERSAO = "9.0";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
@@ -216,8 +216,12 @@ const DESENHOS = {
 };
 const icone = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DESENHOS[n]}"/></svg>`;
 
+const ABAS = [["inicio", "Início"], ["lista", "Movimentos"], ["extrato", "Extrato"], ["cartao", "Cartão"], ["mais", "Mais"]];
+let abaMarcada = null;   // onde o vidro estava
 function barra() {
-  return `<nav>${[["inicio", "Início"], ["lista", "Movimentos"], ["extrato", "Extrato"], ["cartao", "Cartão"], ["mais", "Mais"]]
+  const para = ABAS.findIndex(([id]) => id === aba), de = abaMarcada ?? para;
+  abaMarcada = para;
+  return `<nav><i class="vidro${de === para ? "" : " desliza"}" style="--de:${de};--para:${para}" aria-hidden="true"></i>${ABAS
     .map(([id, nome]) => `<button data-aba="${id}" ${aba === id ? 'aria-current="page"' : ""}>${icone(id)}${nome}</button>`).join("")}</nav>`;
 }
 
@@ -505,6 +509,51 @@ const OPCOES = [
   ["Transferência", "Transf.", "M4 9h15l-4-4M20 15H5l4 4", "#1f5f99"],
 ];
 
+// canto do +: b/t = baixo ou em cima, d/e = direita ou esquerda
+function cantoDoBotao(menu, canto) {
+  menu.classList.toggle("alto", canto[0] === "t");
+  menu.classList.toggle("esq", canto[1] === "e");
+}
+
+/** Deixa o + ser levado com o dedo; ao soltar ele corre para o canto mais perto. */
+function arrastavel(menu, botao) {
+  let inicio = null, movendo = false, acabouDeMover = false;
+  botao.addEventListener("pointerdown", e => {
+    const q = botao.getBoundingClientRect();
+    inicio = { x: e.clientX, y: e.clientY, esq: q.left, topo: q.top };
+    movendo = acabouDeMover = false;
+    try { botao.setPointerCapture(e.pointerId); } catch {}
+  });
+  botao.addEventListener("pointermove", e => {
+    if (!inicio) return;
+    const dx = e.clientX - inicio.x, dy = e.clientY - inicio.y;
+    if (!movendo && Math.hypot(dx, dy) < 8) return;
+    movendo = true;
+    menu.classList.remove("aberto");
+    menu.classList.add("movendo");
+    Object.assign(botao.style, { left: `${inicio.esq + dx}px`, top: `${inicio.topo + dy}px`, right: "auto", bottom: "auto" });
+  });
+  const soltar = () => {
+    inicio = null;
+    if (!movendo) return;
+    movendo = false;
+    acabouDeMover = true;
+    const antes = botao.getBoundingClientRect();
+    const canto = (antes.top + antes.height / 2 < innerHeight / 2 ? "t" : "b") + (antes.left + antes.width / 2 < innerWidth / 2 ? "e" : "d");
+    botao.removeAttribute("style");
+    menu.classList.remove("movendo");
+    cantoDoBotao(menu, canto);
+    localStorage.setItem("canto", canto);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const depois = botao.getBoundingClientRect();
+    botao.animate([{ translate: `${antes.left - depois.left}px ${antes.top - depois.top}px`, scale: 1.2 }, { translate: "0px 0px", scale: 1 }],
+      { duration: 450, easing: "cubic-bezier(.3,1.4,.5,1)" });
+  };
+  botao.addEventListener("pointerup", soltar);
+  botao.addEventListener("pointercancel", soltar);
+  return () => { const foi = acabouDeMover; acabouDeMover = false; return foi; };
+}
+
 function botaoDeLancar() {
   const menu = document.createElement("div");
   menu.className = "leque";
@@ -512,11 +561,14 @@ function botaoDeLancar() {
     `<button data-tipo="${tipo}"><span>${nome}</span><i style="color:${cor}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${desenho}"/></svg></i></button>`).join("")}</div>
     <button class="mais-botao" id="novo" aria-label="Lançar" aria-expanded="false">+</button>`;
   const botao = menu.querySelector("#novo");
+  cantoDoBotao(menu, localStorage.getItem("canto") || "bd");
+  const arrastou = arrastavel(menu, botao);
   const abrir = sim => {
     menu.classList.toggle("aberto", sim);
     botao.setAttribute("aria-expanded", sim);
   };
   menu.addEventListener("click", e => {
+    if (arrastou()) return;          // soltar depois de arrastar não abre o leque
     const opcao = e.target.closest("[data-tipo]");
     if (opcao) return ir({ nome: "lancar", tipo: opcao.dataset.tipo });
     abrir(e.target.closest("#novo") ? !menu.classList.contains("aberto") : false);
@@ -524,10 +576,53 @@ function botaoDeLancar() {
   tela.append(menu);
 }
 
+document.addEventListener("touchstart", () => {}, { passive: true });
+
+// puxar para baixo atualiza a tela; só nas telas da barra, para não apagar o que está sendo digitado
+const PUXAO = 70;
+let puxando = null, atualizando = false;
+const roda = Object.assign(document.createElement("div"), { className: "puxar", innerHTML: "<i></i>" });
+roda.setAttribute("aria-hidden", "true");
+document.body.append(roda);
+function mostrarRoda(distancia) {
+  roda.style.translate = `0 ${distancia}px`;
+  roda.style.opacity = Math.min(1, distancia / PUXAO);
+  roda.firstChild.style.rotate = `${distancia * 4}deg`;
+}
+tela.addEventListener("touchstart", e => {
+  puxando = null;
+  const meio = e.target.closest("#tela > main"), lista = e.target.closest(".rola");
+  if (atualizando || sub || !dados || !meio || meio.scrollTop > 0 || lista?.scrollTop > 0 || tela.querySelector(".fundo, .leque.aberto")) return;
+  puxando = { x: e.touches[0].clientX, y: e.touches[0].clientY, d: 0 };
+}, { passive: true });
+tela.addEventListener("touchmove", e => {
+  if (!puxando) return;
+  const dx = e.touches[0].clientX - puxando.x, dy = e.touches[0].clientY - puxando.y;
+  if (dy <= 0 || Math.abs(dx) > dy) { puxando.d = 0; return mostrarRoda(0); }
+  puxando.d = Math.min(110, dy / 2);
+  mostrarRoda(puxando.d);
+}, { passive: true });
+tela.addEventListener("touchend", async () => {
+  const d = puxando?.d || 0;
+  puxando = null;
+  if (d < PUXAO) return mostrarRoda(0);
+  atualizando = true;
+  mostrarRoda(PUXAO);
+  roda.classList.add("girando");
+  await Promise.all([atualizar(), registro?.update().catch(() => {}), new Promise(ok => setTimeout(ok, 800))]);
+  if (temVersaoNova()) return atualizarApp();
+  roda.classList.remove("girando");
+  mostrarRoda(0);
+  atualizando = false;
+  if (!sub) { telaAnterior = null; desenhar(); }     // os quadros entram de novo
+});
+tela.addEventListener("touchcancel", () => { puxando = null; if (!atualizando) mostrarRoda(0); });
+
 // só o meio da tela rola; ao redesenhar a mesma tela, a rolagem fica onde estava
 let telaAnterior = null;
 function desenhar() {
   const rolagem = tela.querySelector("main")?.scrollTop || 0;
+  tela.classList.toggle("entrando", (sub || aba) !== telaAnterior);
   pintar();
   const atual = sub || aba, meio = tela.querySelector("main");
   if (meio && atual === telaAnterior) meio.scrollTop = rolagem;
@@ -568,7 +663,7 @@ function pintar() {
     botaoDeLancar();
     // a folga (que faz rolar) só entra quando o + ficaria em cima da última linha
     const lista = $(".proximos .rola");
-    lista.classList.toggle("folga", lista.lastElementChild.getBoundingClientRect().bottom > $("#novo").getBoundingClientRect().top);
+    lista.classList.toggle("folga", !$(".leque").classList.contains("alto") && lista.lastElementChild.getBoundingClientRect().bottom > $("#novo").getBoundingClientRect().top);
   }
   if (aba === "inicio") {
     $("#escolher-mes").addEventListener("click", contexto.escolherMes);
