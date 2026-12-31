@@ -72,7 +72,7 @@ nav .vidro.desliza { animation:desliza .38s cubic-bezier(.3,1.35,.5,1); }
 .centro { min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:20px; }
 .cartao { background:var(--quadro); border-radius:18px; width:250px; padding:20px 16px; text-align:center; }
 .cartao p, .cartao label:not(.principal) { display:block; font-size:13px; color:var(--leve); margin:8px 0; }
-.cartao input[type="text"] { width:100%; border:1px solid var(--traco); border-radius:11px; padding:9px 10px; background:transparent; font-size:16px; }
+.cartao input[type="password"], .cartao input[type="text"] { width:100%; border:1px solid var(--traco); border-radius:11px; padding:9px 10px; background:transparent; font-size:16px; }
 .principal { display:block; width:100%; background:var(--botao); color:#fff; border-radius:12px; padding:11px; font-weight:600; text-align:center; cursor:pointer; margin-top:8px; }
 label.principal { color:#fff; }
 .ligacao { color:var(--entra); font-size:13px; margin-top:10px; }
@@ -128,9 +128,9 @@ small { display:block; font-size:11px; color:var(--leve); }
 * { -webkit-tap-highlight-color:transparent; }
 input, select, button, label, [role="button"] { outline:none; }
 button, label, [role="button"], .campo { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
-input[type="text"] { -webkit-user-select:text; user-select:text; }
+input[type="password"], input[type="text"] { -webkit-user-select:text; user-select:text; }
 .campo:focus-within { border-bottom-color:var(--botao); }
-.busca:focus, .cartao input[type="text"]:focus { border-color:var(--botao); }
+.busca:focus, .cartao input[type="password"]:focus, .cartao input[type="text"]:focus { border-color:var(--botao); }
 
 .opcoes-leque { display:none; position:fixed; right:16px; bottom:calc(132px + env(safe-area-inset-bottom)); flex-direction:column; align-items:flex-end; gap:12px; z-index:4; }
 .opcoes-leque button { display:flex; align-items:center; gap:10px; color:#fff; font-size:14px; font-weight:600; }
@@ -437,3 +437,7 @@ button:active, [role="button"]:active { scale:.96; }
 /* a tela rola sem mostrar a barra do lado */
 * { scrollbar-width:none; }
 *::-webkit-scrollbar { display:none; }
+
+/* primeira letra do lembrete */
+.cartao p.pista { font-size:24px; letter-spacing:4px; margin:12px 0; }
+.cartao p.pista b { color:var(--entra); }

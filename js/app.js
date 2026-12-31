@@ -3,6 +3,7 @@ import { lerPlanilha } from "./planilha.js";
 import * as r from "./regras.js";
 import { ler, gravar, embaralhar, confere } from "./guardar.js";
 import { montarBackup } from "./backup.js";
+import * as cofre from "./cofre.js";
 import * as telas from "./telas.js";
 import { mudar, copiarOrcamento } from "./operacoes.js";
 import * as investir from "./contratos_telas.js";
@@ -11,12 +12,12 @@ import { previsao, patrimonio } from "./anual.js";
 import { faltaComecar } from "./comecar.js";
 import { saldoAplicacao, classeDe } from "./contratos.js";
 
-const VERSAO = "9.3";
+const VERSAO = "10.0";
 const tela = document.getElementById("tela");
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CORES = ["#0E4F45", "#3DA58A", "#D99A2B", "#C9603F", "#8a938e"];
 let dados = null, mes = null, aba = "inicio", pagina = 0, ultimoBackup = null, temCodigo = false, sub = null, mesDoBackup = "", mudouDesde = "";
-let conferencia = {};
+let conferencia = {}, senhaBackup = null;
 const pilha = [];
 const listaEstado = { filtro: "Todos" };
 const cartaoEstado = {};
@@ -92,7 +93,7 @@ function criarCodigo(depois, cancelar, erro = "", tam = 6) {
   pedirCodigo(`Crie um código de ${tam} números`, async primeiro => {
     pedirCodigo("Digite o código de novo", async segundo => {
       if (segundo !== primeiro) return criarCodigo(depois, cancelar, "Os dois não são iguais.", tam);
-      pedirAnimal(primeiro, depois, cancelar);
+      pedirLembrete(primeiro, depois, cancelar);
     }, extra, tam);
     ligarCancelar(cancelar);
   }, escolha + extra, tam);
@@ -102,17 +103,22 @@ function criarCodigo(depois, cancelar, erro = "", tam = 6) {
   $(".aviso").textContent = erro;
 }
 
-function pedirAnimal(codigo, depois, cancelar) {
+const primeiraLetra = t => [...t.trim()][0]?.toLocaleUpperCase("pt-BR") || "";
+// a primeira letra em destaque, o resto escondido (sempre o mesmo tanto, para não entregar o tamanho)
+const pista = letra => `<p class="pista" aria-label="Começa com ${seguro(letra)}"><b>${seguro(letra)}</b>•••••</p>`;
+
+function pedirLembrete(codigo, depois, cancelar) {
   mostrar(`<div class="centro alto"><form class="cartao"><b>Se esquecer o código</b>
-    <label for="animal">Nome do seu animal de estimação</label><input id="animal" type="text" autocomplete="off">
+    <label for="lembrete">Lembrete de senha</label><input id="lembrete" type="text" autocomplete="off">
+    <p>Se esquecer, o app mostra a primeira letra e você digita o nome.</p>
     <p class="aviso" role="alert"></p><button class="principal">Guardar</button>${cancelar ? botaoCancelar : ""}</form></div>`);
   ligarCancelar(cancelar);
-  $("#animal").focus();
+  $("#lembrete").focus();
   $("form").addEventListener("submit", async e => {
     e.preventDefault();
-    const animal = r.semAcento($("#animal").value);
-    if (!animal) { $(".aviso").textContent = "Escreva o nome."; return; }
-    await gravar("senha", { codigo: await embaralhar(codigo), animal: await embaralhar(animal), tam: codigo.length, erros: 0, espera: 0 });
+    const nome = r.semAcento($("#lembrete").value);
+    if (!nome) { $(".aviso").textContent = "Escreva o nome."; return; }
+    await gravar("senha", { codigo: await embaralhar(codigo), lembrete: await embaralhar(nome), letra: primeiraLetra($("#lembrete").value), tam: codigo.length, erros: 0, espera: 0 });
     temCodigo = true;
     depois();
   });
@@ -144,9 +150,10 @@ async function entrar() {
   exigirCodigo("Digite o código", abrirDados);
 }
 
-function esqueci(voltar) {
-  mostrar(`<div class="centro alto"><form class="cartao"><b>Esqueci o código</b>
-    <label for="animal">Nome do seu animal de estimação</label><input id="animal" type="text" autocomplete="off">
+async function esqueci(voltar) {
+  const { letra } = await ler("senha");
+  mostrar(`<div class="centro alto"><form class="cartao"><b>Esqueci o código</b>${letra ? pista(letra) : ""}
+    <label for="lembrete">Lembrete de senha</label><input id="lembrete" type="text" autocomplete="off">
     <p class="aviso" role="alert"></p><button class="principal">Conferir</button>
     <button type="button" class="ligacao" id="voltar">Voltar</button></form></div>`);
   $("#voltar").addEventListener("click", voltar);
@@ -154,7 +161,8 @@ function esqueci(voltar) {
     e.preventDefault();
     const s = await ler("senha");
     if (Date.now() < s.espera) { $(".aviso").textContent = "Espere um minuto."; return; }
-    if (await confere(r.semAcento($("#animal").value), s.animal)) return criarCodigo(dados ? desenhar : abrirDados);
+    // quem cadastrou antes da versão 10 tem o nome guardado como "animal"
+    if (await confere(r.semAcento($("#lembrete").value), s.lembrete || s.animal)) return criarCodigo(dados ? desenhar : abrirDados);
     const erros = s.erros + 1;
     await gravar("senha", { ...s, erros: erros % 5, espera: erros >= 5 ? Date.now() + 60000 : 0 });
     $(".aviso").textContent = "Não confere.";
@@ -184,8 +192,93 @@ function ligarArquivo() {
     if (!arquivo) return;
     if (dados && !confirm("A planilha escolhida vai substituir os dados do celular. Continuar?")) return;
     $(".aviso").textContent = "Lendo a planilha...";
-    try { await importar(arquivo); }
+    try {
+      const bytes = new Uint8Array(await arquivo.arrayBuffer());
+      if (cofre.temSenha(bytes)) return abrirComSenha(bytes);
+      await importar(arquivo);
+    }
     catch (erro) { $(".aviso").textContent = erro.message; e.target.value = ""; }
+  });
+}
+
+// backup protegido: pede a senha; o lembrete mostra a primeira letra
+function abrirComSenha(bytes) {
+  const letra = cofre.letraDoArquivo(bytes);
+  mostrar(`<div class="centro alto"><form class="cartao"><b>Este backup tem senha</b>
+    <label for="senha">Senha do backup</label><input id="senha" type="password" autocomplete="off">
+    <p class="aviso" role="alert"></p><button class="principal">Abrir</button>
+    ${letra ? '<button type="button" class="ligacao" id="lembrar">Ver lembrete</button><div id="pista"></div>' : ""}
+    <button type="button" class="ligacao" id="voltar">Voltar</button></form></div>`);
+  const sair = () => dados ? desenhar() : abrirDados();
+  $("#voltar").addEventListener("click", sair);
+  $("#lembrar")?.addEventListener("click", () => { $("#pista").innerHTML = pista(letra); });
+  $("#senha").focus();
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const senha = $("#senha").value;
+    $(".aviso").textContent = "Abrindo...";
+    try {
+      const planilha = await cofre.abrir(bytes, senha);
+      // celular novo: os próximos backups continuam protegidos
+      if (!senhaBackup) {
+        senhaBackup = { ...await cofre.prepararSenha(senha), letra };
+        await gravar("senhaBackup", senhaBackup);
+      }
+      await importar(new Blob([planilha]));
+    } catch (erro) { $(".aviso").textContent = erro.message; }
+  });
+}
+
+// cadastrar, trocar ou tirar a senha do backup
+function senhaDoBackup() {
+  const atual = senhaBackup;
+  mostrar(`<div class="centro alto"><form class="cartao"><b>Senha do backup</b>
+    ${atual ? '<label for="atual">Senha atual</label><input id="atual" type="password" autocomplete="off">' : ""}
+    <label for="nova">${atual ? "Senha nova" : "Senha"}</label><input id="nova" type="password" autocomplete="off">
+    <label for="repete">Repita a senha</label><input id="repete" type="password" autocomplete="off">
+    <label for="lembrete">Lembrete de senha</label><input id="lembrete" type="text" autocomplete="off">
+    <button type="button" class="ligacao" id="ver">Ver a senha</button>
+    <p>Mínimo de 8 caracteres. Se esquecer a senha, o backup não abre mais.</p>
+    <p class="aviso" role="alert"></p><button class="principal">Guardar senha</button>
+    ${atual ? '<button type="button" class="ligacao sai" id="tirar">Tirar a senha</button><button type="button" class="ligacao" id="esqueci">Esqueci a senha atual</button>' : ""}
+    ${botaoCancelar}</form></div>`);
+  ligarCancelar(desenhar);
+  const dizer = texto => { $(".aviso").textContent = texto; };
+  const atualConfere = async () => {
+    dizer("Conferindo...");
+    if (await cofre.senhaConfere($("#atual").value, atual)) return true;
+    dizer("A senha atual não confere.");
+    return false;
+  };
+  const guardar = async nova => {
+    senhaBackup = nova;
+    await gravar("senhaBackup", nova);
+    desenhar();
+  };
+  $("#ver").addEventListener("click", () => {
+    const esconder = $("#ver").textContent === "Esconder a senha";
+    tela.querySelectorAll("#atual, #nova, #repete").forEach(c => { c.type = esconder ? "password" : "text"; });
+    $("#ver").textContent = esconder ? "Ver a senha" : "Esconder a senha";
+  });
+  $("#tirar")?.addEventListener("click", async () => {
+    if (await atualConfere() && confirm("Os próximos backups vão sair sem senha. Tirar a senha?")) await guardar(null);
+  });
+  $("#esqueci")?.addEventListener("click", async () => {
+    if (confirm("Apagar a senha para cadastrar outra? Os backups já feitos continuam com a senha antiga.")) {
+      await guardar(null);
+      senhaDoBackup();
+    }
+  });
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const senha = $("#nova").value, lembrete = $("#lembrete").value;
+    if (senha.length < 8) return dizer("A senha precisa de 8 caracteres ou mais.");
+    if (senha !== $("#repete").value) return dizer("As duas senhas não são iguais.");
+    if (!r.semAcento(lembrete)) return dizer("Escreva o lembrete de senha.");
+    if (r.semAcento(lembrete).includes(r.semAcento(senha))) return dizer("O lembrete não pode ser a própria senha.");
+    if (atual && !await atualConfere()) return;
+    dizer("Guardando...");
+    await guardar({ ...await cofre.prepararSenha(senha), letra: primeiraLetra(lembrete) });
   });
 }
 
@@ -195,6 +288,7 @@ async function abrirDados() {
   mesDoBackup = await ler("mesDoBackup") || "";
   mudouDesde = await ler("mudouDesde") || "";
   conferencia = await ler("conferencia") || {};
+  senhaBackup = await ler("senhaBackup") || null;
   if (!dados) {
     mostrar(`<div class="centro"><div class="cartao"><b>Traga a sua planilha</b>
       <p>Ela é lida só neste aparelho.</p>${campoDeArquivo}<p>Versão ${VERSAO}</p></div></div>`);
@@ -373,7 +467,11 @@ async function fazerBackup() {
   const aviso = $("#aviso-backup"), dizer = texto => { if (aviso) aviso.textContent = texto; else if (texto && texto !== "Preparando...") alert(texto); };
   dizer("Preparando...");
   try {
-    const arquivo = await montarBackup(dados, hoje());
+    let arquivo = await montarBackup(dados, hoje());
+    if (senhaBackup) {
+      const protegido = await cofre.proteger(new Uint8Array(await arquivo.arrayBuffer()), senhaBackup, senhaBackup.letra);
+      arquivo = new File([protegido], arquivo.name, { type: arquivo.type });
+    }
     if (navigator.canShare?.({ files: [arquivo] })) await navigator.share({ files: [arquivo] });
     else {
       const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(arquivo), download: arquivo.name });
@@ -414,6 +512,7 @@ function configuracoes() {
     <section class="quadro lista">${chave("escuro", "Modo escuro", escuro)}${chave("pedir", "Pedir código ao abrir", temCodigo)}
     ${temCodigo ? opcao("trocar", "Trocar código") : ""}</section>
     <section class="quadro lista">${opcao("backup", "Fazer backup", { abaixo: ultimo })}
+    ${opcao("senha-backup", "Senha do backup", { abaixo: senhaBackup ? "Ligada" : "Sem senha" })}
     <label class="opcao"><span>Restaurar ou importar<small>A planilha escolhida substitui os dados do celular.</small></span><i>›</i><input id="arquivo" type="file" accept=".xlsx" hidden></label>
     <p class="aviso" id="aviso-backup" role="alert"></p></section>
     <section class="quadro lista"><div class="opcao"><span>Versão</span><span class="fim">${VERSAO}</span></div>
@@ -704,6 +803,7 @@ function ligarConfiguracoes() {
   $("#voltar").addEventListener("click", voltar);
   ligarArquivo();
   $("#backup").addEventListener("click", fazerBackup);
+  $("#senha-backup").addEventListener("click", senhaDoBackup);
   $("#pedir").addEventListener("change", e => {
     if (e.target.checked) return criarCodigo(desenhar, desenhar);
     exigirCodigo("Digite o código para desligar", async () => {
